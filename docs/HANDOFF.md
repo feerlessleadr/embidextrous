@@ -23,6 +23,7 @@ Kotlin / Jetpack Compose / Material 3 / OkHttp Android app (package `com.feerles
 | 0.12.0 | 16165e3 | 2,625,446 | a80e0f61b3b81ed322ed35456a6b4b1eafa9801cc8c26918bc460b29c398172c | feature: Library > Label Maker tab (status and quick switches, review of albums that need a decision, duplicate choices, undo); needs Label Maker 0.1.8.0 (0.1.11.0 for live updates) |
 | 0.12.1 | 5238986 | 2,625,446 | 625b9ce25912eb91a5e93a67da03862fe52d60be76db575a92582cf972df4e57 | fix: Hall Monitor add and take-away show no bottom message or Undo (the message covered the buttons); failures still show a message |
 | 0.13.0 | 11fd6cb | 2,625,446 | 49ce9e8a3315e8b1030e1cc7b608683572cbc19ea11c208cb4786780dd9f1fc4 | feature: redesign (per-service colours, floating nav, swipe flyouts, restyled screens) and Label Maker destination folders (plugin 0.1.13.0) |
+| 0.14.0 | ee44575 | 2,625,446 | d69aeb8567dc79a0ad0fd5809b0172f2357944e4e9e85fcb2ad86d71d91527e1 | feature: "limit off for the rest of the day" for Hall Monitor (plugin 2.6.0.0) |
 Release routine (only on "publish it"): notes `docs/releases/vX.Y.Z.md` committed first; CI and both CodeQL jobs green on that commit; `git tag -a vX.Y.Z`; push; the Release workflow builds and signs; report size and digest. Version name comes from the tag (`-PappVersion`).
 
 ## 2. Navigation
