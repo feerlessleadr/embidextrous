@@ -121,3 +121,9 @@ fun ProgressRing(fraction: Float, label: String, service: Service, size: Dp = 72
 @Composable
 fun Modifier.tintedSurface(shape: androidx.compose.ui.graphics.Shape): Modifier =
     clip(shape).background(MaterialTheme.colorScheme.primaryContainer)
+
+/** The plain themed background used by the sign-in and first-run screens (replaces the old near-black backdrop). */
+@Composable
+fun PlainBackdrop(modifier: Modifier = Modifier, content: @Composable androidx.compose.foundation.layout.BoxScope.() -> Unit) {
+    Box(modifier.background(MaterialTheme.colorScheme.background), content = content)
+}

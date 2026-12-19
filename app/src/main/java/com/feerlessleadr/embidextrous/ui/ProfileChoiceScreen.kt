@@ -52,7 +52,7 @@ import com.feerlessleadr.embidextrous.data.AppProfile
 fun ProfileChoiceScreen(onChosen: (AppProfile, Boolean) -> Unit) {
     var custom by remember { mutableStateOf(false) }
     var smartLists by remember { mutableStateOf(true) }
-    BrandBackdrop(Modifier.fillMaxSize()) {
+    PlainBackdrop(Modifier.fillMaxSize()) {
         Column(
             Modifier.safeDrawingPadding().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 24.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp),
@@ -63,19 +63,19 @@ fun ProfileChoiceScreen(onChosen: (AppProfile, Boolean) -> Unit) {
                 "How will you use this app?",
                 style = MaterialTheme.typography.headlineLarge,
                 fontWeight = FontWeight.Bold,
-                color = Brand.OnDark,
+                color = MaterialTheme.colorScheme.onBackground,
                 modifier = Modifier.padding(top = 8.dp),
             )
             Text(
                 "This decides which tabs and Home cards this phone shows. You can change it any time in Settings. It does not lock anything.",
                 style = MaterialTheme.typography.bodyMedium,
-                color = Brand.OnDarkMuted,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
             Spacer(Modifier.height(4.dp))
 
             ProfileCard(
                 icon = Icons.Default.FamilyRestroom,
-                tint = accentOnDark(),
+                tint = MaterialTheme.colorScheme.primary,
                 title = AppProfile.Parent.label,
                 summary = AppProfile.Parent.summary,
                 shows = listOf("Home", "Hall Monitor", "Settings"),
@@ -83,7 +83,7 @@ fun ProfileChoiceScreen(onChosen: (AppProfile, Boolean) -> Unit) {
             )
             ProfileCard(
                 icon = Icons.Default.AdminPanelSettings,
-                tint = accentOnDark(),
+                tint = MaterialTheme.colorScheme.primary,
                 title = AppProfile.Administrator.label,
                 summary = AppProfile.Administrator.summary,
                 shows = listOf("Home", "Hall Monitor", "Smart Lists", "Server cards", "Settings"),
@@ -91,7 +91,7 @@ fun ProfileChoiceScreen(onChosen: (AppProfile, Boolean) -> Unit) {
             )
             ProfileCard(
                 icon = Icons.Default.Tune,
-                tint = accentOnDark(),
+                tint = MaterialTheme.colorScheme.primary,
                 title = AppProfile.Custom.label,
                 summary = AppProfile.Custom.summary,
                 shows = listOf("Home", "Hall Monitor", "Settings") + if (custom && smartLists) listOf("Smart Lists") else emptyList(),
@@ -100,16 +100,16 @@ fun ProfileChoiceScreen(onChosen: (AppProfile, Boolean) -> Unit) {
             ) {
                 if (custom) {
                     Row(Modifier.fillMaxWidth().padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Text("Show the Smart Lists tab", style = MaterialTheme.typography.bodyLarge, color = Brand.OnDark, modifier = Modifier.weight(1f))
+                        Text("Show the Smart Lists tab", style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onBackground, modifier = Modifier.weight(1f))
                         Switch(
                             checked = smartLists,
                             onCheckedChange = { smartLists = it },
-                            colors = SwitchDefaults.colors(checkedTrackColor = accentOnDark(), checkedThumbColor = onAccent(accentOnDark())),
+                            colors = SwitchDefaults.colors(checkedTrackColor = MaterialTheme.colorScheme.primary, checkedThumbColor = MaterialTheme.colorScheme.onPrimary),
                         )
                     }
                     Button(
                         onClick = { onChosen(AppProfile.Custom, smartLists) },
-                        colors = ButtonDefaults.buttonColors(containerColor = accentOnDark(), contentColor = onAccent(accentOnDark())),
+                        colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary, contentColor = MaterialTheme.colorScheme.onPrimary),
                         modifier = Modifier.fillMaxWidth().height(50.dp),
                     ) { Text("Continue", fontWeight = FontWeight.Bold) }
                 }
@@ -132,17 +132,17 @@ private fun ProfileCard(
     extra: @Composable () -> Unit = {},
 ) {
     Surface(
-        shape = RoundedCornerShape(26.dp),
-        color = Color.White.copy(alpha = 0.07f),
-        border = BorderStroke(1.dp, tint.copy(alpha = 0.35f)),
+        shape = RoundedCornerShape(14.dp),
+        color = MaterialTheme.colorScheme.surfaceContainer,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
         modifier = Modifier.fillMaxWidth().clickable(onClick = onClick),
     ) {
         Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
                 IconBadge(icon, tint, size = 52.dp)
                 Column(Modifier.weight(1f)) {
-                    Text(title, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, color = Brand.OnDark)
-                    Text(summary, style = MaterialTheme.typography.bodyMedium, color = Brand.OnDarkMuted)
+                    Text(title, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onBackground)
+                    Text(summary, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
                 if (showChevron) Icon(Icons.Default.ChevronRight, contentDescription = null, tint = tint)
             }
@@ -151,8 +151,8 @@ private fun ProfileCard(
                     Text(
                         tab,
                         style = MaterialTheme.typography.labelMedium,
-                        color = Brand.OnDark,
-                        modifier = Modifier.background(Color.White.copy(alpha = 0.10f), CircleShape).padding(horizontal = 10.dp, vertical = 4.dp),
+                        color = MaterialTheme.colorScheme.onBackground,
+                        modifier = Modifier.background(MaterialTheme.colorScheme.surfaceContainerHigh, CircleShape).padding(horizontal = 10.dp, vertical = 4.dp),
                     )
                 }
             }

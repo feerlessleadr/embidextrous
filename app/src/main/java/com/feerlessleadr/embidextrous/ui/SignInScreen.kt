@@ -53,7 +53,7 @@ fun SignInScreen(vm: SignInViewModel) {
     val focus = LocalFocusManager.current
     var showPassword by remember { mutableStateOf(false) }
 
-    BrandBackdrop(Modifier.fillMaxSize()) {
+    PlainBackdrop(Modifier.fillMaxSize()) {
         Column(
             modifier = Modifier
                 .safeDrawingPadding()
@@ -65,23 +65,23 @@ fun SignInScreen(vm: SignInViewModel) {
             Spacer(Modifier.height(24.dp))
             LogoMark(92.dp)
             Spacer(Modifier.height(18.dp))
-            Text("Embidextrous", style = MaterialTheme.typography.displaySmall, fontWeight = FontWeight.Bold, color = Brand.OnDark)
-            Text("Both hands on your Emby server", style = MaterialTheme.typography.titleMedium, color = accentOnDark(), modifier = Modifier.padding(top = 4.dp))
+            Text("Embidextrous", style = MaterialTheme.typography.displaySmall, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onBackground)
+            Text("Both hands on your Emby server", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(top = 4.dp))
             Spacer(Modifier.height(10.dp))
             Text(
                 "Watch-time limits for the kids and smart lists, in one app.",
                 style = MaterialTheme.typography.bodyMedium,
-                color = Brand.OnDarkMuted,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
                 textAlign = TextAlign.Center,
             )
             Spacer(Modifier.height(28.dp))
 
             val darkScreen = MaterialTheme.colorScheme.background.luminance() < 0.5f
             Surface(
-                shape = RoundedCornerShape(28.dp),
-                color = if (darkScreen) MaterialTheme.colorScheme.surfaceContainerHigh else MaterialTheme.colorScheme.surface,
-                border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f)),
-                shadowElevation = 8.dp,
+                shape = RoundedCornerShape(14.dp),
+                color = MaterialTheme.colorScheme.surfaceContainer,
+                border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
@@ -100,7 +100,7 @@ fun SignInScreen(vm: SignInViewModel) {
                         leadingIcon = { Icon(Icons.Default.Dns, contentDescription = null) },
                         singleLine = true,
                         enabled = !vm.busy,
-                        shape = RoundedCornerShape(16.dp),
+                        shape = RoundedCornerShape(12.dp),
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, imeAction = ImeAction.Next),
                         keyboardActions = KeyboardActions(onNext = { focus.moveFocus(FocusDirection.Down) }),
                         modifier = Modifier.fillMaxWidth(),
@@ -112,7 +112,7 @@ fun SignInScreen(vm: SignInViewModel) {
                         leadingIcon = { Icon(Icons.Default.Person, contentDescription = null) },
                         singleLine = true,
                         enabled = !vm.busy,
-                        shape = RoundedCornerShape(16.dp),
+                        shape = RoundedCornerShape(12.dp),
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Text, imeAction = ImeAction.Next),
                         keyboardActions = KeyboardActions(onNext = { focus.moveFocus(FocusDirection.Down) }),
                         modifier = Modifier.fillMaxWidth(),
@@ -124,7 +124,7 @@ fun SignInScreen(vm: SignInViewModel) {
                         leadingIcon = { Icon(Icons.Default.Lock, contentDescription = null) },
                         singleLine = true,
                         enabled = !vm.busy,
-                        shape = RoundedCornerShape(16.dp),
+                        shape = RoundedCornerShape(12.dp),
                         visualTransformation = if (showPassword) VisualTransformation.None else PasswordVisualTransformation(),
                         trailingIcon = {
                             IconButton(onClick = { showPassword = !showPassword }) {
@@ -171,7 +171,7 @@ fun SignInScreen(vm: SignInViewModel) {
                     "This app connects over HTTPS only. Your password is sent to your server once; only an access token is kept on the phone, encrypted."
                 },
                 style = MaterialTheme.typography.bodySmall,
-                color = Brand.OnDarkMuted,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
                 textAlign = TextAlign.Center,
                 modifier = Modifier.padding(horizontal = 12.dp),
             )

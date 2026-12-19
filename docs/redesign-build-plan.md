@@ -35,3 +35,6 @@ Smart lists cards, Hall Pass cards (summary, next step, track/album/artist rows,
 
 ### Watching and Server restyle (2026-12-18)
 Hall Monitor, Activity (Tracearr), the Server tabs (Live, Tasks, Activity, Devices, Plugins) and the plugin manager now use `HairlineCard` in place of the old 24dp Material cards. The inner tiles and rows keep their own rounded shapes. Checked on an emulator (dark) only as far as the mock allows: the Hall Monitor key prompt and the Server "could not load" state. NOT seen: real Hall Monitor user cards, the Activity cards, Tasks, Devices, Plugins lists.
+
+### Sign-in and profile choice (2026-12-18)
+Both first-run screens dropped the near-black gradient backdrop (`BrandBackdrop`) for the themed background (`PlainBackdrop`), so they follow the phone's light/dark setting like the rest of the app. The form and the three choice cards are hairline 14dp cards, fields have 12dp corners, and text and accents come from the theme (Home sky). Checked on an emulator, light and dark (sign-in) and dark (profile choice). `BrandBackdrop` is no longer used by any screen. Remaining: per-section search; Settings, Notifications, Backups and the editor still carry their old card shapes.
