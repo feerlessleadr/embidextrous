@@ -15,6 +15,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
@@ -42,17 +43,37 @@ fun LivePanel(watchVm: HallMonitorViewModel, labelMakerVm: LabelMakerViewModel?)
             } else {
                 watch.cards.forEach { card ->
                     val left = card.remainingNow(System.currentTimeMillis())
+                    val suspended = card.status.limitsSuspended(java.time.Instant.now())
+                    var confirm by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
+                    if (confirm) {
+                        androidx.compose.material3.AlertDialog(
+                            onDismissRequest = { confirm = false },
+                            title = { Text(if (suspended) "Turn limit back on?" else "Turn off limit for today?") },
+                            text = { Text(if (suspended) com.feerlessleadr.embidextrous.data.SuspendText.confirmOn(card.status.username) else com.feerlessleadr.embidextrous.data.SuspendText.confirmOff(card.status.username)) },
+                            confirmButton = {
+                                androidx.compose.material3.TextButton(onClick = {
+                                    confirm = false
+                                    if (suspended) watchVm.resumeLimits(card.status) else watchVm.suspendLimits(card.status)
+                                }) { Text(if (suspended) "Turn on" else "Turn off") }
+                            },
+                            dismissButton = { androidx.compose.material3.TextButton(onClick = { confirm = false }) { Text("Cancel") } },
+                        )
+                    }
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         Column(Modifier.weight(1f)) {
                             Text(card.status.username, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
                             Text(
                                 when {
                                     left < 0 -> "No limit"
+                                    suspended -> "Limit off today"
                                     else -> "${(left / 60).toInt()} min left" + if (card.playing) " · watching" else ""
                                 },
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
+                        }
+                        if (card.status.supportsSuspend && card.status.enabled) {
+                            androidx.compose.material3.OutlinedButton(onClick = { confirm = true }, contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 10.dp)) { Text(if (suspended) "Limit on" else "Limit off") }
                         }
                         if (left >= 0) {
                             FilledTonalButton(onClick = { watchVm.extend(card.status, 15) }, contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 12.dp)) { Text("+15") }

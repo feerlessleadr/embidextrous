@@ -72,6 +72,18 @@ class HallMonitorViewModel(private val container: AppContainer) : ViewModel() {
         repository.act { reduce(user.userId, minutes) }
     }
 
+    /** Turns the user's amount limits off until the next daily reset. */
+    fun suspendLimits(user: UserStatus) = run("Turn off limit") {
+        repository.act { suspendLimits(user.userId) }
+        _events.emit(WatchEvent("${user.username}: limit is off for the rest of the day"))
+    }
+
+    /** Turns the limits back on (blocks the user at once if one is already used up). */
+    fun resumeLimits(user: UserStatus) = run("Turn limit back on") {
+        repository.act { resumeLimits(user.userId) }
+        _events.emit(WatchEvent("${user.username}: limit is back on"))
+    }
+
     fun timeOut(user: UserStatus, minutes: Int) = run("Time-out") {
         if (!validMinutes(minutes)) return@run
         repository.act { timeOut(user.userId, minutes) }

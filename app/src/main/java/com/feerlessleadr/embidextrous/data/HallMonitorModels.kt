@@ -72,7 +72,18 @@ data class UserStatus(
     @SerialName("ApiLevel") val apiLevel: Int? = null,
     /** Plugin 2.5 and newer: the latest extra-time changes with why each happened. Null from an older plugin. */
     @SerialName("RecentTimeChanges") val recentTimeChanges: List<TimeChange>? = null,
+    /** Plugin 2.6 and newer: UTC time when "limit off for the rest of the day" ends; 0001-01-01 or missing means not suspended. */
+    @SerialName("LimitsSuspendedUntil") val limitsSuspendedUntil: String? = null,
 ) {
+    /** 8 or higher (plugin 2.6): the plugin can switch a user's amount limits off until the next daily reset. */
+    val supportsSuspend: Boolean get() = (apiLevel ?: 0) >= 8
+
+    /** When the suspension ends, or null when the limits are on, it has ended, or the text is unusable. */
+    fun suspendedUntil(now: Instant): Instant? = parseUtc(limitsSuspendedUntil)?.takeIf { it.isAfter(now) }
+
+    /** True while the user's amount limits are switched off (time windows and time-outs still apply). */
+    fun limitsSuspended(now: Instant): Boolean = suspendedUntil(now) != null
+
     /** True unless the plugin says this user's limit is switched off. */
     val enabled: Boolean get() = isEnabled != false
 
@@ -115,6 +126,21 @@ data class UserStatus(
 
     /** "daily", "weekly", ... */
     val periodLabel: String get() = limitingPeriod?.takeIf { it.isNotEmpty() }?.lowercase() ?: "daily"
+}
+
+/** Parses an ISO UTC time from the plugin; null for empty, the "not set" date 0001-01-01, or unusable text. */
+internal fun parseUtc(text: String?): Instant? {
+    val t = text?.trim().orEmpty()
+    if (t.isEmpty() || t.startsWith("0001-01-01")) return null
+    return try {
+        Instant.parse(t)
+    } catch (e: Exception) {
+        try {
+            java.time.LocalDateTime.parse(t).toInstant(java.time.ZoneOffset.UTC)
+        } catch (e2: Exception) {
+            null
+        }
+    }
 }
 
 /** A [UserStatus] with the moment it was received, so the countdown and the playback position can move between updates. */
@@ -231,4 +257,21 @@ object TakeAway {
         if (apiLevel >= LEVEL_FOR_LIMIT) return wanted
         return minOf(wanted, (extraSeconds / 60.0).toInt()).coerceAtLeast(0)
     }
+}
+
+/** Texts for "limit off for the rest of the day". */
+object SuspendText {
+    /** "Limit off until 4:00 AM", or with the weekday when that is not today (in the phone's time zone). */
+    fun chip(end: Instant, now: Instant, zone: java.time.ZoneId = java.time.ZoneId.systemDefault()): String {
+        val local = end.atZone(zone)
+        val time = java.time.format.DateTimeFormatter.ofLocalizedTime(java.time.format.FormatStyle.SHORT).format(local)
+        val sameDay = local.toLocalDate() == now.atZone(zone).toLocalDate()
+        return "Limit off until " + if (sameDay) time else java.time.format.DateTimeFormatter.ofPattern("EEE").format(local) + " " + time
+    }
+
+    fun confirmOff(name: String) =
+        "Lifts $name's daily, weekly, monthly and yearly limits until the reset time. Time windows and time-outs still apply."
+
+    fun confirmOn(name: String) =
+        "The limits count again at once. If $name has already used up a limit, playback is blocked right away."
 }

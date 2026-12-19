@@ -82,8 +82,8 @@ object NotifRules {
  * The percent used by the limit that is closest to running out, or null when the user has no limit or is switched off. It is the percentage of
  * that one period only: an older plugin reports only the closest limit.
  */
-fun percentUsed(status: UserStatus): Int? {
-    if (!status.enabled) return null
+fun percentUsed(status: UserStatus, now: java.time.Instant = java.time.Instant.now()): Int? {
+    if (!status.enabled || status.limitsSuspended(now)) return null
     val allowed = status.allowedSeconds
     val remaining = status.remainingSeconds
     if (allowed <= 0.0 || remaining < 0.0) return null
@@ -99,15 +99,15 @@ data class PeriodPercent(val period: String, val percent: Int, val allowedSecond
  * the daily limit is at 50%. An older plugin reports only the limit closest to running out, so that one is used. Empty when the user has no limit
  * or is switched off.
  */
-fun periodPercents(status: UserStatus): List<PeriodPercent> {
-    if (!status.enabled) return emptyList()
+fun periodPercents(status: UserStatus, now: java.time.Instant = java.time.Instant.now()): List<PeriodPercent> {
+    if (!status.enabled || status.limitsSuspended(now)) return emptyList() // limits are off for the day: percent alerts stay quiet
     val reported = status.limits
     if (!reported.isNullOrEmpty()) {
         return reported.map {
             PeriodPercent(it.period.lowercase().ifEmpty { "daily" }, it.percentUsed.coerceIn(0, 100), it.allowedSeconds, it.watchedSeconds, it.remainingSeconds)
         }
     }
-    val closest = percentUsed(status) ?: return emptyList()
+    val closest = percentUsed(status, now) ?: return emptyList()
     val allowed = status.allowedSeconds
     val left = maxOf(0.0, status.remainingSeconds)
     return listOf(PeriodPercent(status.periodLabel, closest, allowed, maxOf(0.0, allowed - left), left))

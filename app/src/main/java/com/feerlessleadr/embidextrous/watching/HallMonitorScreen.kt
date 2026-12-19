@@ -64,6 +64,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LifecycleStartEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.feerlessleadr.embidextrous.data.MAX_MINUTES
+import com.feerlessleadr.embidextrous.data.SuspendText
 import com.feerlessleadr.embidextrous.data.UserCard
 import com.feerlessleadr.embidextrous.data.UserStatus
 import com.feerlessleadr.embidextrous.data.WatchText
@@ -87,6 +88,8 @@ private sealed interface WatchDialog {
     data class TimeOut(val user: UserStatus) : WatchDialog
     data class Reset(val user: UserStatus) : WatchDialog
     data class Stop(val user: UserStatus, val title: String) : WatchDialog
+    data class SuspendLimits(val user: UserStatus) : WatchDialog
+    data class ResumeLimits(val user: UserStatus) : WatchDialog
 }
 
 @Composable
@@ -163,6 +166,8 @@ private fun HallMonitorContent(vm: HallMonitorViewModel) {
                                         onResume = { vm.resume(card.status, RESUME_MINUTES) },
                                         onReset = { dialog = WatchDialog.Reset(card.status) },
                                         onStop = { dialog = WatchDialog.Stop(card.status, card.status.nowPlaying?.itemName.orEmpty()) },
+                                        onSuspend = { dialog = WatchDialog.SuspendLimits(card.status) },
+                                        onResumeLimits = { dialog = WatchDialog.ResumeLimits(card.status) },
                                     )
                                 }
                             }
@@ -195,6 +200,20 @@ private fun HallMonitorContent(vm: HallMonitorViewModel) {
             confirm = "Stop",
             onDismiss = { dialog = null },
             onConfirm = { dialog = null; vm.stopStream(d.user) },
+        )
+        is WatchDialog.SuspendLimits -> ConfirmDialog(
+            title = "Turn off ${d.user.username}'s limit for today?",
+            message = SuspendText.confirmOff(d.user.username),
+            confirm = "Turn off",
+            onDismiss = { dialog = null },
+            onConfirm = { dialog = null; vm.suspendLimits(d.user) },
+        )
+        is WatchDialog.ResumeLimits -> ConfirmDialog(
+            title = "Turn ${d.user.username}'s limit back on?",
+            message = SuspendText.confirmOn(d.user.username),
+            confirm = "Turn back on",
+            onDismiss = { dialog = null },
+            onConfirm = { dialog = null; vm.resumeLimits(d.user) },
         )
         null -> Unit
     }
@@ -279,12 +298,15 @@ private fun UserCardView(
     onResume: () -> Unit,
     onReset: () -> Unit,
     onStop: () -> Unit,
+    onSuspend: () -> Unit,
+    onResumeLimits: () -> Unit,
 ) {
     val status = card.status
     val now = Instant.ofEpochMilli(nowMs)
     val timeoutEnd = status.activeTimeOutEnd(now)
     val reason = status.block(now)
     val remaining = card.remainingNow(nowMs)
+    val suspendedEnd = status.suspendedUntil(now)
     val dark = MaterialTheme.colorScheme.background.luminance() < 0.5f
     val ok = if (dark) Color(0xFF81C784) else Color(0xFF2E7D32)
     val warn = if (dark) Color(0xFFFFB74D) else Color(0xFF9A5B00)
@@ -294,6 +316,7 @@ private fun UserCardView(
         !status.enabled -> "Limit switched off" to MaterialTheme.colorScheme.onSurfaceVariant
         timeoutEnd != null -> "Timed out until ${DateTimeFormatter.ofLocalizedDateTime(FormatStyle.MEDIUM, FormatStyle.SHORT).withZone(ZoneId.systemDefault()).format(timeoutEnd)}" to bad
         reason == "TimeLimitExceeded" -> "Limit reached (${status.periodLabel})" to bad
+        suspendedEnd != null && !card.playing -> "Not watching" to MaterialTheme.colorScheme.onSurfaceVariant
         reason == "OutsideTimeWindow" -> "Outside allowed hours" to warn
         card.paused -> "Paused" to warn
         card.playing -> "Watching now" to ok
@@ -305,6 +328,7 @@ private fun UserCardView(
     val ringFraction = if (!limited) 1f else if (allowedSeconds > 0) (remaining / allowedSeconds).toFloat() else 0f
     val ringColor = when {
         !limited -> MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.45f)
+        suspendedEnd != null -> MaterialTheme.colorScheme.primary
         remaining <= 0 -> bad
         remaining < 300 -> warn
         else -> ok
@@ -317,6 +341,7 @@ private fun UserCardView(
                 Column(Modifier.weight(1f).padding(start = 14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Text(status.username, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                     Pill(chipText, chipColor)
+                    if (suspendedEnd != null) Pill(SuspendText.chip(suspendedEnd, now), warn)
                 }
                 var menuOpen by remember { mutableStateOf(false) }
                 Box {
@@ -325,6 +350,10 @@ private fun UserCardView(
                         DropdownMenuItem(text = { Text("Time out…") }, onClick = { menuOpen = false; onTimeOut() })
                         if (timeoutEnd != null) DropdownMenuItem(text = { Text("End time-out") }, onClick = { menuOpen = false; onEndTimeOut() })
                         DropdownMenuItem(text = { Text(if (status.reportsWatchedTotals) "Reset today's time…" else "Reset time used…") }, onClick = { menuOpen = false; onReset() })
+                        if (status.supportsSuspend && status.enabled) {
+                            if (suspendedEnd != null) DropdownMenuItem(text = { Text("Turn limit back on…") }, onClick = { menuOpen = false; onResumeLimits() })
+                            else DropdownMenuItem(text = { Text("Turn off limit for today…") }, onClick = { menuOpen = false; onSuspend() })
+                        }
                         if (card.playing) DropdownMenuItem(text = { Text("Stop stream…") }, onClick = { menuOpen = false; onStop() })
                     }
                 }
@@ -344,10 +373,10 @@ private fun UserCardView(
                     val allowed = status.allowedSeconds
                     val used = maxOf(0.0, allowed - remaining)
                     Text(
-                        if (remaining <= 0) "No time left" else "${WatchText.durationLeft(remaining)} left",
+                        if (remaining <= 0) (if (suspendedEnd != null) "Over the limit" else "No time left") else "${WatchText.durationLeft(remaining)} left",
                         style = MaterialTheme.typography.headlineSmall,
                         fontWeight = FontWeight.Bold,
-                        color = if (remaining <= 0) bad else if (remaining < 300) warn else MaterialTheme.colorScheme.onSurface,
+                        color = if (suspendedEnd != null) MaterialTheme.colorScheme.onSurface else if (remaining <= 0) bad else if (remaining < 300) warn else MaterialTheme.colorScheme.onSurface,
                     )
                     LinearProgressIndicator(progress = { if (allowed > 0) (used / allowed).toFloat().coerceIn(0f, 1f) else 1f }, modifier = Modifier.fillMaxWidth())
                     Text(

@@ -57,6 +57,21 @@ class HallMonitorClient(
         call("POST", "StopStream", idBody(userId), "Stop stream")
     }
 
+    /** Switches the user's amount limits off until their next daily reset. Plugin 2.6 or newer. */
+    suspend fun suspendLimits(userId: String) {
+        call("POST", "SuspendLimits", suspendBody(userId), "Turn off limit")
+    }
+
+    /** Switches them back on; blocks the user at once if a limit is already used up. Plugin 2.6 or newer. */
+    suspend fun resumeLimits(userId: String) {
+        call("POST", "ResumeLimits", suspendBody(userId), "Turn limit back on")
+    }
+
+    private fun suspendBody(userId: String) = buildJsonObject {
+        put("UserId", userId)
+        put("Source", SOURCE_APP)
+    }.toString()
+
     private fun idBody(userId: String) = buildJsonObject { put("UserId", userId) }.toString()
 
     private fun minutesBody(userId: String, minutes: Int, source: String? = null): String {

@@ -31,6 +31,7 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -93,7 +94,7 @@ internal fun SectionTitle(text: String, icon: ImageVector? = null) {
 
 /** The big card at the top: "All good", or what needs attention, each with the one action that helps. */
 @Composable
-internal fun StatusCard(attention: List<Attention>, watchingCount: Int, loaded: Boolean, onAdd: (UserStatus) -> Unit, onOpenSettings: () -> Unit) {
+internal fun StatusCard(attention: List<Attention>, watchingCount: Int, loaded: Boolean, onAdd: (UserStatus) -> Unit, onOpenSettings: () -> Unit, onSuspend: (UserStatus) -> Unit = {}) {
     val greeting = remember { Greeting.forHour(LocalTime.now().hour) }
     val accent = accentOnDark()
     Box(
@@ -134,14 +135,24 @@ internal fun StatusCard(attention: List<Attention>, watchingCount: Int, loaded: 
                         color = MaterialTheme.colorScheme.onPrimaryContainer,
                     )
                 }
-                for (item in attention) AttentionRow(item, onAdd, onOpenSettings)
+                for (item in attention) AttentionRow(item, onAdd, onOpenSettings, onSuspend)
             }
         }
     }
 }
 
 @Composable
-private fun AttentionRow(item: Attention, onAdd: (UserStatus) -> Unit, onOpenSettings: () -> Unit) {
+private fun AttentionRow(item: Attention, onAdd: (UserStatus) -> Unit, onOpenSettings: () -> Unit, onSuspend: (UserStatus) -> Unit) {
+    var confirm by remember { androidx.compose.runtime.mutableStateOf<UserStatus?>(null) }
+    confirm?.let { u ->
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = { confirm = null },
+            title = { Text("Turn off limit for today?") },
+            text = { Text(com.feerlessleadr.embidextrous.data.SuspendText.confirmOff(u.username)) },
+            confirmButton = { androidx.compose.material3.TextButton(onClick = { confirm = null; onSuspend(u) }) { Text("Turn off") } },
+            dismissButton = { androidx.compose.material3.TextButton(onClick = { confirm = null }) { Text("Cancel") } },
+        )
+    }
     val accent = accentOnDark()
     Row(
         Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.1f)).padding(start = 14.dp, top = 8.dp, bottom = 8.dp, end = 8.dp),
@@ -158,7 +169,10 @@ private fun AttentionRow(item: Attention, onAdd: (UserStatus) -> Unit, onOpenSet
         val colors = ButtonDefaults.buttonColors(containerColor = accent, contentColor = onAccent(accent))
         when (item) {
             Attention.NeedsKey, is Attention.KeyRefused -> Button(onClick = onOpenSettings, colors = colors) { Text("Settings", fontWeight = FontWeight.Bold) }
-            is Attention.AtLimit -> Button(onClick = { onAdd(item.user) }, colors = colors) { Text("+$QUICK_ADD min", fontWeight = FontWeight.Bold) }
+            is Attention.AtLimit -> {
+                if (item.user.supportsSuspend) OutlinedButton(onClick = { confirm = item.user }) { Text("Limit off", color = MaterialTheme.colorScheme.onPrimaryContainer) }
+                Button(onClick = { onAdd(item.user) }, colors = colors) { Text("+$QUICK_ADD min", fontWeight = FontWeight.Bold) }
+            }
             is Attention.Offline -> Unit
         }
     }

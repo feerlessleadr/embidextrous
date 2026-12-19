@@ -194,6 +194,7 @@ private fun HomeContent(
                         watchingCount = watching.size,
                         loaded = state.loaded,
                         onAdd = { user -> vm.extend(user, QUICK_ADD_MINUTES) },
+                        onSuspend = { user -> vm.suspendLimits(user) },
                         onOpenSettings = onOpenSettings,
                     )
                 }
