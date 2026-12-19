@@ -1,4 +1,4 @@
-package com.feerlessleadr.embidextrous
+﻿package com.feerlessleadr.embidextrous
 
 import android.graphics.Color
 import android.os.Bundle
@@ -75,6 +75,12 @@ import com.feerlessleadr.embidextrous.server.ServerToolsViewModel
 import com.feerlessleadr.embidextrous.server.TasksScreen
 import com.feerlessleadr.embidextrous.ui.ComingSoon
 import com.feerlessleadr.embidextrous.ui.GroupTabs
+import com.feerlessleadr.embidextrous.ui.AppShell
+import com.feerlessleadr.embidextrous.ui.DrawerItem
+import com.feerlessleadr.embidextrous.ui.LivePanel
+import com.feerlessleadr.embidextrous.ui.NavTab
+import com.feerlessleadr.embidextrous.ui.SectionTheme
+import com.feerlessleadr.embidextrous.data.Service
 import com.feerlessleadr.embidextrous.ui.SubTab
 import com.feerlessleadr.embidextrous.ui.ProfileChoiceScreen
 import com.feerlessleadr.embidextrous.ui.BackupsScreen
@@ -114,8 +120,7 @@ class MainActivity : ComponentActivity() {
         container.openRequest.value = intent?.getStringExtra(NotifPoster.EXTRA_OPEN)
         setContent {
             val mode by container.settings.themeMode.collectAsStateWithLifecycle()
-            val accent by container.settings.accent.collectAsStateWithLifecycle()
-            val dynamic by container.settings.dynamicColor.collectAsStateWithLifecycle()
+            val serviceColors by container.settings.serviceColors.collectAsStateWithLifecycle()
             val dark = useDarkTheme(mode)
             // Keep the status and navigation bar icons readable when the chosen theme differs from the phone's.
             val onDarkScreen = DarkBackdrops.count > 0
@@ -123,7 +128,7 @@ class MainActivity : ComponentActivity() {
                 val style = SystemBarStyle.auto(Color.TRANSPARENT, Color.TRANSPARENT) { dark || onDarkScreen }
                 enableEdgeToEdge(statusBarStyle = style, navigationBarStyle = style)
             }
-            EmbidextrousTheme(mode, accent, dynamic) {
+            EmbidextrousTheme(mode, serviceColors) {
                 Root(container)
             }
         }
@@ -153,8 +158,6 @@ private fun Root(container: AppContainer) {
     }
 }
 
-/** One tab of the bottom bar. */
-private data class Tab(val route: String, val label: String, val icon: ImageVector)
 
 private const val ROUTE_HOME = "home"
 private const val ROUTE_WATCHING = "watching"
@@ -182,12 +185,13 @@ private fun SignedIn(container: AppContainer, session: Session) {
     val smartLists = Profiles.showsSmartLists(profile, session.isAdministrator, customSmartLists)
     val adminCards = Profiles.showsAdminCards(profile, session.isAdministrator, customSmartLists)
     val homeLayout by container.settings.homeLayout.collectAsStateWithLifecycle()
+    var librarySection by rememberSaveable { mutableStateOf("lists") }
+    val libraryService = when (librarySection) { "hallpass" -> Service.HallPass; "labelmaker" -> Service.LabelMaker; else -> Service.SmartLists }
     val tabs = buildList {
-        add(Tab(ROUTE_HOME, "Home", Icons.Filled.Home))
-        add(Tab(ROUTE_WATCHING, "Watching", Icons.Filled.Visibility))
-        if (smartLists) add(Tab(ROUTE_LIBRARY, "Library", Icons.Filled.VideoLibrary))
-        if (adminCards) add(Tab(ROUTE_SERVER, "Server", Icons.Filled.Dns))
-        add(Tab(ROUTE_SETTINGS, "Settings", Icons.Filled.Settings))
+        add(NavTab(ROUTE_HOME, "Home", Icons.Filled.Home, Service.Home))
+        add(NavTab(ROUTE_WATCHING, "Watching", Icons.Filled.Visibility, Service.Watching))
+        if (smartLists) add(NavTab(ROUTE_LIBRARY, "Library", Icons.Filled.VideoLibrary, libraryService))
+        if (adminCards) add(NavTab(ROUTE_SERVER, "Server", Icons.Filled.Dns, Service.Server))
     }
     val entry by nav.currentBackStackEntryAsState()
     val route = entry?.destination?.route
@@ -201,7 +205,6 @@ private fun SignedIn(container: AppContainer, session: Session) {
     }
     // Each group remembers which of its tabs is open; a link from Home names the exact tab it wants.
     var watchingSection by rememberSaveable { mutableStateOf("hall") }
-    var librarySection by rememberSaveable { mutableStateOf("lists") }
     var serverSection by rememberSaveable { mutableStateOf("live") }
     val goToTab: (String, String) -> Unit = { target, tab ->
         when (target) {
@@ -226,30 +229,49 @@ private fun SignedIn(container: AppContainer, session: Session) {
         container.openRequest.value = null
     }
 
-    Scaffold(
-        bottomBar = {
-            if (showBar) {
-                // On the Hall Monitor tab the bar matches the calm look of the cards; elsewhere it keeps the accent.
-                val bar: @Composable () -> Unit = {
-                    NavigationBar {
-                        tabs.forEach { tab ->
-                            NavigationBarItem(
-                                selected = route == tab.route,
-                                onClick = { goTo(tab.route) },
-                                icon = { Icon(tab.icon, contentDescription = null) },
-                                label = { Text(tab.label) },
-                                colors = NavigationBarItemDefaults.colors(
-                                    indicatorColor = MaterialTheme.colorScheme.primaryContainer,
-                                    selectedIconColor = MaterialTheme.colorScheme.onPrimaryContainer,
-                                    selectedTextColor = MaterialTheme.colorScheme.primary,
-                                ),
-                            )
-                        }
-                    }
-                }
-                if (route == ROUTE_WATCHING || route == ROUTE_HOME) HallMonitorTheme(bar) else bar()
-            }
-        },
+    // The colour of the screen in front: each service has its own (changeable in Settings); the Library follows its open tab.
+    val service = when (route) {
+        ROUTE_WATCHING -> Service.Watching
+        ROUTE_LIBRARY -> when (librarySection) {
+            "hallpass" -> Service.HallPass
+            "labelmaker" -> Service.LabelMaker
+            else -> Service.SmartLists
+        }
+        ROUTE_SERVER -> Service.Server
+        else -> if (route?.startsWith("editor") == true) Service.SmartLists else Service.Home
+    }
+    val title = when (route) {
+        ROUTE_WATCHING -> "Watching"
+        ROUTE_LIBRARY -> "Library"
+        ROUTE_SERVER -> "Server"
+        else -> "Home"
+    }
+    val drawerItems = buildList {
+        add(DrawerItem("Dashboard", Icons.Filled.Home, Service.Home, route == ROUTE_HOME) { goTo(ROUTE_HOME) })
+        add(DrawerItem("Watching", Icons.Filled.Visibility, Service.Watching, route == ROUTE_WATCHING) { goToTab(ROUTE_WATCHING, "hall") })
+        if (smartLists) {
+            add(DrawerItem("Hall Pass", Icons.Filled.Timer, Service.HallPass, route == ROUTE_LIBRARY && librarySection == "hallpass") { goToTab(ROUTE_LIBRARY, "hallpass") })
+            add(DrawerItem("Label Maker", Icons.Filled.Sell, Service.LabelMaker, route == ROUTE_LIBRARY && librarySection == "labelmaker") { goToTab(ROUTE_LIBRARY, "labelmaker") })
+            add(DrawerItem("Smart lists", Icons.Filled.VideoLibrary, Service.SmartLists, route == ROUTE_LIBRARY && librarySection !in listOf("hallpass", "labelmaker")) { goToTab(ROUTE_LIBRARY, "lists") })
+        }
+        if (adminCards) {
+            add(DrawerItem("Server", Icons.Filled.Dns, Service.Server, route == ROUTE_SERVER && serverSection != "plugins") { goToTab(ROUTE_SERVER, "live") })
+            add(DrawerItem("Plugins", Icons.Filled.Extension, Service.Server, route == ROUTE_SERVER && serverSection == "plugins") { goToTab(ROUTE_SERVER, "plugins") })
+        }
+    }
+    SectionTheme(service) {
+    AppShell(
+        title = title,
+        showTopBar = showBar,
+        showBottomBar = showBar || route == ROUTE_SETTINGS,
+        tabs = tabs,
+        selectedRoute = route,
+        onTab = goTo,
+        drawerItems = drawerItems,
+        userLine = session.userName,
+        onSettings = { goTo(ROUTE_SETTINGS) },
+        settingsSelected = route == ROUTE_SETTINGS,
+        panel = { LivePanel(watchVm, if (smartLists) labelMakerVm else null) },
     ) { padding ->
         NavHost(
             navController = nav,
@@ -347,6 +369,7 @@ private fun SignedIn(container: AppContainer, session: Session) {
                 BackupsScreen(container, onBack = { nav.popBackStack() })
             }
         }
+    }
     }
 }
 

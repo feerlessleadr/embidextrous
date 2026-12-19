@@ -50,12 +50,13 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.feerlessleadr.embidextrous.data.PluginChecks
 import com.feerlessleadr.embidextrous.ui.IconBadge
+import com.feerlessleadr.embidextrous.ui.HairlineCard
 import com.feerlessleadr.embidextrous.ui.Pill
 
 /** A card with an icon header. [onClick] makes the whole header a way into the matching screen. */
 @Composable
 private fun AdminCard(title: String, icon: ImageVector, onClick: (() -> Unit)? = null, trailing: @Composable () -> Unit = {}, content: @Composable () -> Unit) {
-    Card(Modifier.fillMaxWidth(), shape = HomeCardShape) {
+    HairlineCard(Modifier.fillMaxWidth()) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Row(
                 Modifier.fillMaxWidth().let { if (onClick != null) it.clip(RoundedCornerShape(12.dp)).clickable(onClick = onClick) else it },

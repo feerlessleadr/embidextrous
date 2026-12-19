@@ -58,6 +58,7 @@ import com.feerlessleadr.embidextrous.data.HpRow
 import com.feerlessleadr.embidextrous.data.HpStatus
 import com.feerlessleadr.embidextrous.data.HallPass
 import com.feerlessleadr.embidextrous.home.HomeCardShape
+import com.feerlessleadr.embidextrous.ui.HairlineCard
 import com.feerlessleadr.embidextrous.home.okColor
 import com.feerlessleadr.embidextrous.home.warnColor
 import com.feerlessleadr.embidextrous.ui.IconBadge
@@ -110,7 +111,7 @@ fun HallPassTab(vm: HallPassViewModel) {
 @Composable
 private fun GateCard(gate: HpGate, onRetry: () -> Unit) {
     val warn = warnColor()
-    Card(Modifier.fillMaxWidth(), shape = HomeCardShape) {
+    HairlineCard(Modifier.fillMaxWidth()) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 IconBadge(if (gate is HpGate.Checking) Icons.Default.Search else Icons.Default.Lock, if (gate is HpGate.Checking) MaterialTheme.colorScheme.primary else warn, size = 44.dp)
@@ -160,7 +161,7 @@ private fun ReviewList(vm: HallPassViewModel, state: HallPassState) {
             item { Filters(vm, state) }
             state.scope?.let { scope ->
                 item {
-                    Card(Modifier.fillMaxWidth(), shape = HomeCardShape) {
+                    HairlineCard(Modifier.fillMaxWidth()) {
                         Row(Modifier.padding(start = 16.dp, end = 4.dp, top = 4.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                             Text(
                                 if (scope.album == null) "${scope.artist.ifEmpty { "Unknown artist" }} (all albums)" else "${scope.album.ifEmpty { "No album" }} · ${scope.artist.ifEmpty { "unknown artist" }}",
@@ -273,7 +274,7 @@ internal fun describeView(state: HallPassState): String {
 
 @Composable
 private fun BulkCard(count: Int, onSwipe: () -> Unit, onMark: (String) -> Unit) {
-    Card(Modifier.fillMaxWidth(), shape = HomeCardShape) {
+    HairlineCard(Modifier.fillMaxWidth()) {
         Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text("Decide faster", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
             Button(onClick = onSwipe, modifier = Modifier.fillMaxWidth()) { Text("Swipe through these $count") }
@@ -321,7 +322,7 @@ private fun NextStepCard(status: HpStatus?) {
     if (status == null) return
     var all by rememberSaveable { mutableStateOf(false) }
     val step = nextStep(status)
-    Card(Modifier.fillMaxWidth(), shape = HomeCardShape) {
+    HairlineCard(Modifier.fillMaxWidth()) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text("What to do next", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
             Text("Step ${step.number}: ${step.text}", style = MaterialTheme.typography.bodyMedium)
@@ -343,7 +344,7 @@ private fun NextStepCard(status: HpStatus?) {
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun SummaryCard(status: HpStatus?, vm: HallPassViewModel, onScanAll: () -> Unit) {
-    Card(Modifier.fillMaxWidth(), shape = HomeCardShape) {
+    HairlineCard(Modifier.fillMaxWidth()) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Text("Hall Pass", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
             if (status == null) {
@@ -422,7 +423,7 @@ private fun Filters(vm: HallPassViewModel, state: HallPassState) {
 @Composable
 private fun TrackCard(row: HpRow, vm: HallPassViewModel) {
     var open by rememberSaveable(row.id) { mutableStateOf(false) }
-    Card(Modifier.fillMaxWidth().clickable { open = !open }, shape = HomeCardShape) {
+    HairlineCard(Modifier.fillMaxWidth().clickable { open = !open }) {
         Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Column(Modifier.weight(1f)) {
@@ -449,7 +450,7 @@ private fun TrackCard(row: HpRow, vm: HallPassViewModel) {
 
 @Composable
 private fun AlbumCard(album: HpAlbum, onOpen: () -> Unit, onMark: (String) -> Unit) {
-    Card(Modifier.fillMaxWidth(), shape = HomeCardShape) {
+    HairlineCard(Modifier.fillMaxWidth()) {
         Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Text(album.album.ifEmpty { "(no album)" }, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
             Text(album.artist.ifEmpty { "(unknown artist)" }, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -469,7 +470,7 @@ private fun AlbumCard(album: HpAlbum, onOpen: () -> Unit, onMark: (String) -> Un
 
 @Composable
 private fun ArtistCard(artist: HpArtist, onOpen: () -> Unit, onMark: (String) -> Unit) {
-    Card(Modifier.fillMaxWidth(), shape = HomeCardShape) {
+    HairlineCard(Modifier.fillMaxWidth()) {
         Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Text(artist.artist.ifEmpty { "(unknown artist)" }, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
             Text(

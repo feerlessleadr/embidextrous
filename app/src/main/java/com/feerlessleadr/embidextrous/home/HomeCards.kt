@@ -51,7 +51,8 @@ import com.feerlessleadr.embidextrous.data.WatchText
 import com.feerlessleadr.embidextrous.ui.Brand
 import com.feerlessleadr.embidextrous.ui.IconBadge
 import com.feerlessleadr.embidextrous.ui.accentOnDark
-import com.feerlessleadr.embidextrous.ui.heroSurface
+import com.feerlessleadr.embidextrous.ui.HairlineCard
+import com.feerlessleadr.embidextrous.ui.tintedSurface
 import com.feerlessleadr.embidextrous.ui.onAccent
 import com.feerlessleadr.embidextrous.ui.Pill
 import com.feerlessleadr.embidextrous.watching.Attention
@@ -63,7 +64,7 @@ import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.time.format.FormatStyle
 
-internal val HomeCardShape = RoundedCornerShape(24.dp)
+internal val HomeCardShape = RoundedCornerShape(14.dp)
 private const val QUICK_ADD = 30
 
 /** "Good morning", "Good afternoon" or "Good evening" for a local hour (0 to 23). */
@@ -98,19 +99,19 @@ internal fun StatusCard(attention: List<Attention>, watchingCount: Int, loaded: 
     Box(
         Modifier
             .fillMaxWidth()
-            .heroSurface(RoundedCornerShape(28.dp))
+            .tintedSurface(RoundedCornerShape(20.dp))
             .drawBehind {
                 drawCircle(accent.copy(alpha = 0.13f), radius = size.height * 0.9f, center = Offset(size.width * 0.95f, size.height * 0.1f))
                 drawCircle(accent.copy(alpha = 0.07f), radius = size.height * 0.6f, center = Offset(size.width * 0.80f, size.height * 0.95f))
             },
     ) {
         Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Text(greeting, style = MaterialTheme.typography.labelLarge, color = Brand.OnDarkMuted)
+            Text(greeting, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.8f))
             if (attention.isEmpty()) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
                     IconBadge(Icons.Default.CheckCircle, Brand.Mint, size = 52.dp)
                     Column {
-                        Text(if (loaded) "All good" else "Checking…", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold, color = Brand.OnDark)
+                        Text(if (loaded) "All good" else "Checking…", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onPrimaryContainer)
                         Text(
                             when {
                                 !loaded -> "Loading the latest from the server."
@@ -119,7 +120,7 @@ internal fun StatusCard(attention: List<Attention>, watchingCount: Int, loaded: 
                                 else -> "$watchingCount people are watching."
                             },
                             style = MaterialTheme.typography.bodyMedium,
-                            color = Brand.OnDarkMuted,
+                            color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.8f),
                         )
                     }
                 }
@@ -130,7 +131,7 @@ internal fun StatusCard(attention: List<Attention>, watchingCount: Int, loaded: 
                         if (attention.size == 1) "1 thing needs attention" else "${attention.size} things need attention",
                         style = MaterialTheme.typography.headlineSmall,
                         fontWeight = FontWeight.Bold,
-                        color = Brand.OnDark,
+                        color = MaterialTheme.colorScheme.onPrimaryContainer,
                     )
                 }
                 for (item in attention) AttentionRow(item, onAdd, onOpenSettings)
@@ -143,7 +144,7 @@ internal fun StatusCard(attention: List<Attention>, watchingCount: Int, loaded: 
 private fun AttentionRow(item: Attention, onAdd: (UserStatus) -> Unit, onOpenSettings: () -> Unit) {
     val accent = accentOnDark()
     Row(
-        Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(Color.White.copy(alpha = 0.08f)).padding(start = 14.dp, top = 8.dp, bottom = 8.dp, end = 8.dp),
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.1f)).padding(start = 14.dp, top = 8.dp, bottom = 8.dp, end = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
@@ -153,7 +154,7 @@ private fun AttentionRow(item: Attention, onAdd: (UserStatus) -> Unit, onOpenSet
             is Attention.Offline -> item.detail.ifEmpty { "Can't reach the server." } + " Retrying…"
             is Attention.AtLimit -> "${item.user.username} reached their ${item.user.periodLabel} limit."
         }
-        Text(text, style = MaterialTheme.typography.bodyMedium, color = Brand.OnDark, modifier = Modifier.weight(1f))
+        Text(text, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onPrimaryContainer, modifier = Modifier.weight(1f))
         val colors = ButtonDefaults.buttonColors(containerColor = accent, contentColor = onAccent(accent))
         when (item) {
             Attention.NeedsKey, is Attention.KeyRefused -> Button(onClick = onOpenSettings, colors = colors) { Text("Settings", fontWeight = FontWeight.Bold) }
@@ -177,7 +178,7 @@ internal fun WatchingNowCard(
     val np = status.nowPlaying
     val remaining = card.remainingNow(nowMs)
     val ok = okColor()
-    Card(Modifier.fillMaxWidth(), shape = HomeCardShape) {
+    HairlineCard(Modifier.fillMaxWidth()) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Box(Modifier.size(8.dp).clip(CircleShape).background(ok))
@@ -234,7 +235,7 @@ internal fun KidsCard(cards: List<UserCard>, nowMs: Long, loadAvatar: suspend (S
     val warn = warnColor()
     val bad = MaterialTheme.colorScheme.error
     val quiet = MaterialTheme.colorScheme.onSurfaceVariant
-    Card(Modifier.fillMaxWidth().clickable(onClick = onOpen), shape = HomeCardShape) {
+    HairlineCard(Modifier.fillMaxWidth().clickable(onClick = onOpen)) {
         Column(Modifier.padding(vertical = 6.dp)) {
             cards.forEachIndexed { index, card ->
                 val s = card.status
@@ -298,7 +299,7 @@ internal fun BedtimeCard(anyTimedOut: Boolean, onBedtime: () -> Unit, onEndTimeO
     Box(
         Modifier
             .fillMaxWidth()
-            .heroSurface(HomeCardShape)
+            .tintedSurface(RoundedCornerShape(20.dp))
             .drawBehind {
                 drawCircle(accent.copy(alpha = 0.11f), radius = size.height * 0.8f, center = Offset(size.width * 0.92f, size.height * 0.05f))
             },
@@ -306,12 +307,12 @@ internal fun BedtimeCard(anyTimedOut: Boolean, onBedtime: () -> Unit, onEndTimeO
         Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 IconBadge(Icons.Default.Bedtime, accentOnDark(), size = 44.dp)
-                Text("Bedtime", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, color = Brand.OnDark)
+                Text("Bedtime", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onPrimaryContainer)
             }
             Text(
                 "Stops playback and blocks watching for the people you choose, for an hour or until the morning.",
                 style = MaterialTheme.typography.bodyMedium,
-                color = Brand.OnDarkMuted,
+                color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.8f),
             )
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
                 Button(
@@ -322,8 +323,8 @@ internal fun BedtimeCard(anyTimedOut: Boolean, onBedtime: () -> Unit, onEndTimeO
                 if (anyTimedOut) {
                     OutlinedButton(
                         onClick = onEndTimeOuts,
-                        colors = ButtonDefaults.outlinedButtonColors(contentColor = Brand.OnDark),
-                        border = androidx.compose.foundation.BorderStroke(1.dp, Brand.OnDarkMuted),
+                        colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.onPrimaryContainer),
+                        border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.8f)),
                         modifier = Modifier.weight(1f),
                     ) { Text("End time-outs") }
                 }

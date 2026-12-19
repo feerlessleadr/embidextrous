@@ -4,16 +4,18 @@ import android.content.Context
 import android.content.res.Configuration
 import androidx.compose.ui.graphics.toArgb
 import com.feerlessleadr.embidextrous.App
-import com.feerlessleadr.embidextrous.ui.colorSchemeFor
+import com.feerlessleadr.embidextrous.data.Service
+import com.feerlessleadr.embidextrous.ui.Palette
 
-/** The colours the home-screen widgets need at runtime: the chosen accent, in the light or dark form that suits the phone's current setting. */
+/** The colours the home-screen widgets need at runtime: the Watching colour, in the light or dark form that suits the phone's current setting. */
 object WidgetColors {
     private fun dark(context: Context): Boolean =
         (context.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES
 
     fun accent(context: Context): Int {
         val settings = (context.applicationContext as App).container.settings
-        return colorSchemeFor(settings.accent.value, dark(context)).primary.toArgb()
+        val hue = settings.serviceColors.value[Service.Watching] ?: Service.Watching.default
+        return Palette.roles(hue, dark(context)).accent.toArgb()
     }
 
     /** The colour for "needs attention": amber, darker on a light widget so it stays readable. */

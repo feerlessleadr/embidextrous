@@ -69,6 +69,7 @@ import com.feerlessleadr.embidextrous.data.TrUser
 import com.feerlessleadr.embidextrous.data.TrViolation
 import com.feerlessleadr.embidextrous.data.TrWindow
 import com.feerlessleadr.embidextrous.home.HomeCardShape
+import com.feerlessleadr.embidextrous.ui.HairlineCard
 import com.feerlessleadr.embidextrous.home.okColor
 import com.feerlessleadr.embidextrous.home.warnColor
 import com.feerlessleadr.embidextrous.ui.IconBadge
@@ -117,7 +118,7 @@ fun TracearrTab(vm: TracearrViewModel, container: AppContainer) {
 
 @Composable
 private fun IntroCard() {
-    Card(Modifier.fillMaxWidth(), shape = HomeCardShape) {
+    HairlineCard(Modifier.fillMaxWidth()) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 IconBadge(Icons.Default.Insights, MaterialTheme.colorScheme.primary, size = 44.dp)
@@ -135,7 +136,7 @@ private fun IntroCard() {
 @Composable
 private fun ProblemCard(gate: TrGate, onRetry: () -> Unit) {
     val warn = warnColor()
-    Card(Modifier.fillMaxWidth(), shape = HomeCardShape) {
+    HairlineCard(Modifier.fillMaxWidth()) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 IconBadge(Icons.Default.Warning, warn, size = 44.dp)
@@ -171,7 +172,7 @@ fun TracearrConnectionCard(container: AppContainer, showTitle: Boolean = false) 
     var address by rememberSaveable(connection?.url) { mutableStateOf(connection?.url.orEmpty()) }
     var key by remember { mutableStateOf("") }
     var problem by remember { mutableStateOf<String?>(null) }
-    Card(Modifier.fillMaxWidth(), shape = HomeCardShape) {
+    HairlineCard(Modifier.fillMaxWidth()) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             if (showTitle) Text("Tracearr", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
             Text(
@@ -309,7 +310,7 @@ private fun NowSection(vm: TracearrViewModel, state: TracearrState, now: Long) {
 @Composable
 private fun StreamCard(vm: TracearrViewModel, s: TrStream) {
     val warn = warnColor()
-    Card(Modifier.fillMaxWidth(), shape = HomeCardShape) {
+    HairlineCard(Modifier.fillMaxWidth()) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 Poster(vm, s.posterPath, Modifier.size(width = 56.dp, height = 84.dp))
@@ -401,7 +402,7 @@ private fun ViolationCard(v: TrViolation, now: Long) {
         "warning" -> warn
         else -> MaterialTheme.colorScheme.onSurfaceVariant
     }
-    Card(Modifier.fillMaxWidth(), shape = HomeCardShape) {
+    HairlineCard(Modifier.fillMaxWidth()) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 IconBadge(Icons.Default.Report, color, size = 40.dp)
@@ -433,7 +434,7 @@ private fun PeopleSection(state: TracearrState) {
 
 @Composable
 private fun PersonCard(user: TrUser, stats: com.feerlessleadr.embidextrous.data.TrUserStats?) {
-    Card(Modifier.fillMaxWidth(), shape = HomeCardShape) {
+    HairlineCard(Modifier.fillMaxWidth()) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 Box(Modifier.size(44.dp).clip(RoundedCornerShape(22.dp)).background(MaterialTheme.colorScheme.primary.copy(alpha = 0.16f)), contentAlignment = Alignment.Center) {

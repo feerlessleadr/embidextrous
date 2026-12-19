@@ -68,6 +68,7 @@ import com.feerlessleadr.embidextrous.data.UserCard
 import com.feerlessleadr.embidextrous.data.UserStatus
 import com.feerlessleadr.embidextrous.data.WatchText
 import com.feerlessleadr.embidextrous.home.HomeCardShape
+import com.feerlessleadr.embidextrous.ui.HairlineCard
 import com.feerlessleadr.embidextrous.home.TimeRing
 import com.feerlessleadr.embidextrous.ui.Brand
 import com.feerlessleadr.embidextrous.ui.IconBadge
@@ -309,7 +310,7 @@ private fun UserCardView(
         else -> ok
     }
 
-    Card(Modifier.fillMaxWidth(), shape = HomeCardShape) {
+    HairlineCard(Modifier.fillMaxWidth()) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 TimeRing(ringFraction, ringColor) { Avatar(status.userId, status.username, loadAvatar) }

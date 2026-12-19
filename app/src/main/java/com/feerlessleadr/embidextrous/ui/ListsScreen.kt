@@ -72,6 +72,8 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
+import com.feerlessleadr.embidextrous.ui.HairlineCard
+import androidx.compose.ui.draw.alpha
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -306,10 +308,8 @@ private fun ListCard(
     val running = status.running[doc.id]
     val failed = doc.refreshFailed(status)
 
-    Card(
-        modifier = modifier.fillMaxWidth().animateContentSize(),
-        shape = androidx.compose.foundation.shape.RoundedCornerShape(24.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = if (doc.enabled) 0.55f else 0.3f)),
+    HairlineCard(
+        modifier = modifier.fillMaxWidth().animateContentSize().alpha(if (doc.enabled) 1f else 0.6f),
     ) {
         Column {
             if (busy || running != null) {

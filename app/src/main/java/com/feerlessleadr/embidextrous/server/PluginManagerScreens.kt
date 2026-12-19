@@ -72,6 +72,7 @@ import com.feerlessleadr.embidextrous.data.GhrpiGate
 import com.feerlessleadr.embidextrous.data.GhrpiInfo
 import com.feerlessleadr.embidextrous.home.AdminHomeViewModel
 import com.feerlessleadr.embidextrous.home.HomeCardShape
+import com.feerlessleadr.embidextrous.ui.HairlineCard
 import com.feerlessleadr.embidextrous.home.PluginsCard
 import com.feerlessleadr.embidextrous.home.okColor
 import com.feerlessleadr.embidextrous.home.warnColor
@@ -118,7 +119,7 @@ fun PluginManagerTab(vm: PluginManagerViewModel, adminVm: AdminHomeViewModel) {
 @Composable
 private fun GateCard(gate: GhrpiGate, onRetry: () -> Unit) {
     val warn = warnColor()
-    Card(Modifier.fillMaxWidth(), shape = HomeCardShape) {
+    HairlineCard(Modifier.fillMaxWidth()) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 IconBadge(if (gate is GhrpiGate.Checking) Icons.Default.Extension else Icons.Default.Lock, if (gate is GhrpiGate.Checking) MaterialTheme.colorScheme.primary else warn, size = 44.dp)
@@ -175,7 +176,7 @@ private fun ManagerMain(vm: PluginManagerViewModel, adminVm: AdminHomeViewModel,
         LazyColumn(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(12.dp), contentPadding = PaddingValues(12.dp)) {
             if (status?.restartPending == true) {
                 item {
-                    Card(Modifier.fillMaxWidth(), shape = HomeCardShape) {
+                    HairlineCard(Modifier.fillMaxWidth()) {
                         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                                 IconBadge(Icons.Default.SystemUpdate, warn, size = 40.dp)
@@ -199,7 +200,7 @@ private fun ManagerMain(vm: PluginManagerViewModel, adminVm: AdminHomeViewModel,
                 }
             }
             item {
-                Card(Modifier.fillMaxWidth(), shape = HomeCardShape) {
+                HairlineCard(Modifier.fillMaxWidth()) {
                     Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                             IconBadge(Icons.Default.Extension, MaterialTheme.colorScheme.primary, size = 44.dp)
@@ -300,7 +301,7 @@ private fun GhPluginRow(plugin: GhPlugin, onClick: () -> Unit) {
         GhStatus.NoRelease -> "No release" to MaterialTheme.colorScheme.onSurfaceVariant
         else -> "Not checked" to MaterialTheme.colorScheme.onSurfaceVariant
     }
-    Card(Modifier.fillMaxWidth().clip(HomeCardShape).clickable(onClick = onClick), shape = HomeCardShape) {
+    HairlineCard(Modifier.fillMaxWidth().clip(HomeCardShape).clickable(onClick = onClick)) {
         Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             Box(Modifier.size(44.dp).clip(RoundedCornerShape(14.dp)).background(color.copy(alpha = 0.16f)), contentAlignment = Alignment.Center) {
                 Text(plugin.name.take(1).uppercase(), color = color, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleMedium)
@@ -342,7 +343,7 @@ private fun PluginDetailScreen(plugin: GhPlugin, vm: PluginManagerViewModel, man
         )
         LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(12.dp), contentPadding = PaddingValues(12.dp)) {
             item {
-                Card(Modifier.fillMaxWidth(), shape = HomeCardShape) {
+                HairlineCard(Modifier.fillMaxWidth()) {
                     Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                             Text(plugin.statusText.ifEmpty { plugin.status.name }, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
@@ -367,7 +368,7 @@ private fun PluginDetailScreen(plugin: GhPlugin, vm: PluginManagerViewModel, man
                 }
             }
             item {
-                Card(Modifier.fillMaxWidth(), shape = HomeCardShape) {
+                HairlineCard(Modifier.fillMaxWidth()) {
                     Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         Text("Settings", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                         SwitchRow("Update automatically", "The daily task installs new releases of this plugin by itself.", plugin.autoUpdate) { vm.setPluginSwitches(plugin, autoUpdate = it) }
@@ -388,7 +389,7 @@ private fun PluginDetailScreen(plugin: GhPlugin, vm: PluginManagerViewModel, man
             }
             if (!plugin.releaseNotes.isNullOrBlank()) {
                 item {
-                    Card(Modifier.fillMaxWidth(), shape = HomeCardShape) {
+                    HairlineCard(Modifier.fillMaxWidth()) {
                         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                             Text("Release notes", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                             Text(plugin.releaseNotes, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -397,7 +398,7 @@ private fun PluginDetailScreen(plugin: GhPlugin, vm: PluginManagerViewModel, man
                 }
             }
             item {
-                Card(Modifier.fillMaxWidth(), shape = HomeCardShape) {
+                HairlineCard(Modifier.fillMaxWidth()) {
                     Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Text("Previous versions", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                         val backups = plugin.backups
@@ -475,7 +476,7 @@ private fun AddPluginScreen(vm: PluginManagerViewModel, onBack: () -> Unit) {
         TopAppBar(title = { Text("Add a plugin") }, navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back") } })
         LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(10.dp), contentPadding = PaddingValues(12.dp)) {
             item {
-                Card(Modifier.fillMaxWidth(), shape = HomeCardShape) {
+                HairlineCard(Modifier.fillMaxWidth()) {
                     Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Text("From a GitHub address", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                         Text("Adding a plugin installs someone else's code on your server. Only add plugins you trust.", style = MaterialTheme.typography.bodySmall, color = warnColor())
@@ -568,7 +569,7 @@ private fun HistoryScreen(vm: PluginManagerViewModel, onBack: () -> Unit) {
 private fun RunCard(run: GhRun) {
     val ok = okColor()
     val warn = warnColor()
-    Card(Modifier.fillMaxWidth(), shape = HomeCardShape) {
+    HairlineCard(Modifier.fillMaxWidth()) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text("${run.trigger.ifEmpty { "Run" }} · ${ago(run.startedMs, System.currentTimeMillis())}", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
@@ -602,7 +603,7 @@ private fun ManagerSettingsScreen(vm: PluginManagerViewModel, manage: Boolean, o
         TopAppBar(title = { Text("Plugin manager settings") }, navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back") } })
         LazyColumn(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(12.dp), contentPadding = PaddingValues(12.dp)) {
             item {
-                Card(Modifier.fillMaxWidth(), shape = HomeCardShape) {
+                HairlineCard(Modifier.fillMaxWidth()) {
                     Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Text("GitHub token", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                         Text(
@@ -629,7 +630,7 @@ private fun ManagerSettingsScreen(vm: PluginManagerViewModel, manage: Boolean, o
                 }
             }
             item {
-                Card(Modifier.fillMaxWidth(), shape = HomeCardShape) {
+                HairlineCard(Modifier.fillMaxWidth()) {
                     Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Text("Scheduled updates", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                         SwitchRow(
@@ -641,7 +642,7 @@ private fun ManagerSettingsScreen(vm: PluginManagerViewModel, manage: Boolean, o
                 }
             }
             item {
-                Card(Modifier.fillMaxWidth(), shape = HomeCardShape) {
+                HairlineCard(Modifier.fillMaxWidth()) {
                     Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Text("Registries", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                         Text("Lists of plugins the Add screen can offer. Adding or editing registries is done on the plugin's page in Emby" + if (manage) "." else " (and needs the second switch).", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -653,7 +654,7 @@ private fun ManagerSettingsScreen(vm: PluginManagerViewModel, manage: Boolean, o
                 }
             }
             item {
-                Card(Modifier.fillMaxWidth(), shape = HomeCardShape) {
+                HairlineCard(Modifier.fillMaxWidth()) {
                     Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         Text("Permissions", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                         Text("The phone API and the add/remove switch are changed only on the plugin's own page in the Emby dashboard, never from this app.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)

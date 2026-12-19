@@ -1,4 +1,4 @@
-package com.feerlessleadr.embidextrous.data
+﻿package com.feerlessleadr.embidextrous.data
 
 import android.content.SharedPreferences
 import com.feerlessleadr.embidextrous.notifications.EventSpec
@@ -72,6 +72,11 @@ class AppSettings(private val prefs: SharedPreferences) {
 
     /** Use the phone's wallpaper colours (Material You, Android 12 and later) instead of [accent]. */
     val dynamicColor: StateFlow<Boolean> = _dynamicColor.asStateFlow()
+
+    private val _serviceColors = MutableStateFlow(readServiceColors())
+
+    /** The colour of each service (Settings > Appearance); a service not in the map has its default. */
+    val serviceColors: StateFlow<Map<Service, PluginHue>> = _serviceColors.asStateFlow()
 
     private val _density = MutableStateFlow(Density.fromName(prefs.getString(KEY_DENSITY, null)))
     val density: StateFlow<Density> = _density.asStateFlow()
@@ -249,6 +254,19 @@ class AppSettings(private val prefs: SharedPreferences) {
         _dynamicColor.value = on
     }
 
+    /** Gives [service] the colour [hue], or back its default when [hue] is null. */
+    fun setServiceColor(service: Service, hue: PluginHue?) {
+        val next = _serviceColors.value.toMutableMap()
+        if (hue == null) next.remove(service) else next[service] = hue
+        _serviceColors.value = next
+        val editor = prefs.edit()
+        if (hue == null) editor.remove(KEY_SERVICE_COLOR + service.key) else editor.putString(KEY_SERVICE_COLOR + service.key, hue.name)
+        editor.apply()
+    }
+
+    private fun readServiceColors(): Map<Service, PluginHue> =
+        Service.entries.mapNotNull { s -> PluginHue.fromName(prefs.getString(KEY_SERVICE_COLOR + s.key, null))?.let { s to it } }.toMap()
+
     fun setDensity(density: Density) {
         prefs.edit().putString(KEY_DENSITY, density.name).apply()
         _density.value = density
@@ -276,6 +294,7 @@ class AppSettings(private val prefs: SharedPreferences) {
         const val KEY_ACCENT = "accent"
         const val KEY_DYNAMIC = "dynamic_color"
         const val KEY_DENSITY = "density"
+        const val KEY_SERVICE_COLOR = "service_color_"
         const val KEY_LIST_COLORS = "list_colors"
         const val KEY_PROFILE = "profile"
         const val KEY_CUSTOM_SMART_LISTS = "custom_smart_lists"

@@ -1,5 +1,6 @@
 package com.feerlessleadr.embidextrous.labelmaker
 
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -20,6 +21,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CircularProgressIndicator
@@ -56,11 +58,13 @@ import com.feerlessleadr.embidextrous.data.LabelMaker
 import com.feerlessleadr.embidextrous.data.LabelMakerParser
 import com.feerlessleadr.embidextrous.data.LmAlbum
 import com.feerlessleadr.embidextrous.data.LmCandidate
+import com.feerlessleadr.embidextrous.data.LmDestination
 import com.feerlessleadr.embidextrous.data.LmDuplicateChoice
 import com.feerlessleadr.embidextrous.data.LmGate
 import com.feerlessleadr.embidextrous.data.LmPreview
 import com.feerlessleadr.embidextrous.data.LmStatus
 import com.feerlessleadr.embidextrous.home.HomeCardShape
+import com.feerlessleadr.embidextrous.ui.HairlineCard
 import com.feerlessleadr.embidextrous.home.okColor
 import com.feerlessleadr.embidextrous.home.warnColor
 import com.feerlessleadr.embidextrous.ui.IconBadge
@@ -126,13 +130,13 @@ fun LabelMakerTab(vm: LabelMakerViewModel) {
             }
         }
     }
-    state.detail?.let { AlbumSheet(vm, it) }
+    state.detail?.let { AlbumSheet(vm, it, state) }
 }
 
 @Composable
 private fun GateCard(gate: LmGate, onRetry: () -> Unit) {
     val warn = warnColor()
-    Card(Modifier.fillMaxWidth(), shape = HomeCardShape) {
+    HairlineCard(Modifier.fillMaxWidth()) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 IconBadge(if (gate is LmGate.Checking) Icons.Default.Search else Icons.Default.Lock, if (gate is LmGate.Checking) MaterialTheme.colorScheme.primary else warn, size = 44.dp)
@@ -160,11 +164,20 @@ private fun GateCard(gate: LmGate, onRetry: () -> Unit) {
 @Composable
 private fun AlbumList(vm: LabelMakerViewModel, state: LabelMakerState) {
     var confirmDryRunOff by rememberSaveable { mutableStateOf(false) }
+    var sendTo by rememberSaveable { mutableStateOf(false) }
     PullToRefreshBox(isRefreshing = false, onRefresh = vm::load, modifier = Modifier.fillMaxSize()) {
         LazyColumn(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(10.dp), contentPadding = PaddingValues(12.dp)) {
             item { StatusCard(state.status, vm, onDryRunOff = { confirmDryRunOff = true }) }
             item { Filters(vm, state) }
-            items(state.albums, key = { it.id }) { album -> AlbumCard(album, onOpen = { vm.openAlbum(album) }) }
+            if (state.selected.isNotEmpty()) item { SelectionBar(state.selected.size, onSend = { sendTo = true }, onClear = vm::clearSelection) }
+            items(state.albums, key = { it.id }) { album ->
+                val picking = state.canPickDestination
+                AlbumCard(
+                    album, showDestination = picking, selected = album.id in state.selected,
+                    onOpen = { if (picking && state.selected.isNotEmpty()) vm.toggleSelected(album.id) else vm.openAlbum(album) },
+                    onLongPress = if (picking) ({ vm.toggleSelected(album.id) }) else null,
+                )
+            }
             item {
                 when {
                     state.loading -> Box(Modifier.fillMaxWidth().padding(12.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator(Modifier.size(24.dp), strokeWidth = 2.dp) }
@@ -181,6 +194,11 @@ private fun AlbumList(vm: LabelMakerViewModel, state: LabelMakerState) {
             }
         }
     }
+    if (sendTo && state.selected.isNotEmpty() && state.canPickDestination) {
+        SendToDialog(state.destinations, state.selected.size, onDismiss = { sendTo = false }, onPick = { id -> vm.sendSelectedTo(id); sendTo = false })
+    } else if (sendTo) {
+        sendTo = false
+    }
     if (confirmDryRunOff) {
         ConfirmDialog(
             title = "Turn dry run off?",
@@ -196,7 +214,7 @@ private fun AlbumList(vm: LabelMakerViewModel, state: LabelMakerState) {
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun StatusCard(status: LmStatus?, vm: LabelMakerViewModel, onDryRunOff: () -> Unit) {
-    Card(Modifier.fillMaxWidth(), shape = HomeCardShape) {
+    HairlineCard(Modifier.fillMaxWidth()) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Text("Label Maker", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
             if (status == null) {
@@ -273,9 +291,72 @@ private fun Filters(vm: LabelMakerViewModel, state: LabelMakerState) {
 
 private fun titleOf(album: LmAlbum): String = (album.artist.ifEmpty { "Unknown artist" }) + " – " + (album.album.ifEmpty { "Unknown album" })
 
+/** Shown above the list while albums are ticked: the bulk "Send to…" and a way out. */
 @Composable
-private fun AlbumCard(album: LmAlbum, onOpen: () -> Unit) {
-    Card(Modifier.fillMaxWidth().clickable(onClick = onOpen), shape = HomeCardShape) {
+private fun SelectionBar(count: Int, onSend: () -> Unit, onClear: () -> Unit) {
+    HairlineCard(Modifier.fillMaxWidth()) {
+        Row(Modifier.padding(horizontal = 14.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text("$count selected", Modifier.weight(1f), style = MaterialTheme.typography.titleSmall)
+            Button(onClick = onSend) { Text("Send to…") }
+            TextButton(onClick = onClear) { Text("Clear") }
+        }
+    }
+}
+
+/** The audience line is shown for every folder here, before anything is chosen: that is the point of the choice. */
+@Composable
+private fun SendToDialog(destinations: List<LmDestination>, count: Int, onDismiss: () -> Unit, onPick: (String) -> Unit) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Send $count ${if (count == 1) "album" else "albums"} to") },
+        text = {
+            LazyColumn(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                items(destinations, key = { it.id }) { dest ->
+                    Column(Modifier.fillMaxWidth().clickable { onPick(dest.id) }.padding(vertical = 6.dp)) {
+                        Text(dest.name, style = MaterialTheme.typography.titleSmall)
+                        Text(dest.audience(), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                }
+                item {
+                    Column(Modifier.fillMaxWidth().clickable { onPick("") }.padding(vertical = 6.dp)) {
+                        Text("Each lane's default folder", style = MaterialTheme.typography.titleSmall)
+                        Text("Undo an earlier choice. Nothing is moved either way until an album is filed.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+    )
+}
+
+/** The "Goes to" picker of one album, with who can see the chosen folder underneath. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun DestinationPicker(destinations: List<LmDestination>, currentId: String, enabled: Boolean, onPick: (String) -> Unit) {
+    val current = destinations.firstOrNull { it.id == currentId }
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Text("Goes to", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            destinations.forEach { dest ->
+                FilterChip(selected = dest.id == currentId, onClick = { if (dest.id != currentId) onPick(dest.id) }, enabled = enabled, label = { Text(dest.name) })
+            }
+        }
+        if (current != null) {
+            Text(current.audience(), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        } else {
+            Text("Not one of the folders Label Maker knows. Choose one.", style = MaterialTheme.typography.bodySmall, color = warnColor())
+        }
+        Text("Choosing moves nothing: the folder is used when the album is filed.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+}
+
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
+@Composable
+private fun AlbumCard(album: LmAlbum, showDestination: Boolean, selected: Boolean, onOpen: () -> Unit, onLongPress: (() -> Unit)?) {
+    HairlineCard(
+        Modifier.fillMaxWidth().combinedClickable(onClick = onOpen, onLongClick = onLongPress),
+        border = if (selected) androidx.compose.foundation.BorderStroke(2.dp, MaterialTheme.colorScheme.primary) else null,
+    ) {
         Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(titleOf(album), Modifier.weight(1f), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
@@ -289,7 +370,10 @@ private fun AlbumCard(album: LmAlbum, onOpen: () -> Unit) {
                 )
             }
             Text(
-                listOf(album.laneName, "${album.files} ${if (album.files == 1) "file" else "files"}", if (album.kind == "Single") "single" else "").filter { it.isNotEmpty() }.joinToString(" · "),
+                listOf(
+                    album.laneName, "${album.files} ${if (album.files == 1) "file" else "files"}", if (album.kind == "Single") "single" else "",
+                    if (showDestination && album.destinationName.isNotEmpty()) "Goes to ${album.destinationName}" else "",
+                ).filter { it.isNotEmpty() }.joinToString(" · "),
                 style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
@@ -309,7 +393,7 @@ private val SPLIT = PendingAction("Split", "Split by album?", "Each album in thi
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
-private fun AlbumSheet(vm: LabelMakerViewModel, d: LmDetailState) {
+private fun AlbumSheet(vm: LabelMakerViewModel, d: LmDetailState, tab: LabelMakerState) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     var pending by remember { mutableStateOf<PendingAction?>(null) }
     val album = d.album
@@ -336,12 +420,16 @@ private fun AlbumSheet(vm: LabelMakerViewModel, d: LmDetailState) {
                         if (d.loading || d.busy) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
                     }
                     if (album.reason.isNotEmpty()) Text(album.reason, style = MaterialTheme.typography.bodyMedium)
+                    LabelMaker.destinationReasonHelp(album.reason)?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = warnColor()) }
                     Text(
                         listOf(album.laneName, album.folder, "${album.files} ${if (album.files == 1) "file" else "files"}").filter { it.isNotEmpty() }.joinToString(" · "),
                         style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                     if (album.destination.isNotEmpty()) Text("Filed in: ${album.destination}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
+            }
+            if (tab.canPickDestination && canChoose) item {
+                DestinationPicker(tab.destinations, album.destinationId, enabled = !busy, onPick = vm::setDestination)
             }
             item {
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -399,7 +487,7 @@ private fun AlbumSheet(vm: LabelMakerViewModel, d: LmDetailState) {
 
 @Composable
 private fun CandidateCard(c: LmCandidate, enabled: Boolean, onUse: () -> Unit) {
-    Card(Modifier.fillMaxWidth(), shape = HomeCardShape) {
+    HairlineCard(Modifier.fillMaxWidth()) {
         Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(c.title.ifEmpty { "(no title)" }, Modifier.weight(1f), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
@@ -434,7 +522,7 @@ private fun SearchBox(album: LmAlbum, busy: Boolean, onSearch: (String, String) 
 @Composable
 private fun PreviewCard(p: LmPreview, choice: LmDuplicateChoice, busy: Boolean, onChoice: (LmDuplicateChoice) -> Unit, onApply: () -> Unit, onClose: () -> Unit) {
     var all by rememberSaveable(p.releaseId) { mutableStateOf(false) }
-    Card(Modifier.fillMaxWidth(), shape = HomeCardShape) {
+    HairlineCard(Modifier.fillMaxWidth()) {
         Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text("What this would do", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
             val edition = listOf(p.country, p.date).filter { it.isNotEmpty() }.joinToString(" · ")

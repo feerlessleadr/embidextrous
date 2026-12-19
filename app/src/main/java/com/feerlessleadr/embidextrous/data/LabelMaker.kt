@@ -12,7 +12,25 @@ import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.longOrNull
 
 /** What the Label Maker plugin reports at /LabelMaker/Info. */
-data class LmInfo(val version: String, val apiLevel: Int, val features: Set<String>)
+data class LmInfo(val version: String, val apiLevel: Int, val features: Set<String>, val destinations: List<LmDestination> = emptyList()) {
+    /** The plugin (0.1.13.0 and newer) can send an album to a chosen folder. */
+    val hasDestinations: Boolean get() = "destinations" in features
+}
+
+/**
+ * A folder albums can be filed into (never its path). [canSee] and [cannotSee] are Emby user names; both are null when the plugin could not read
+ * Emby's folder settings with certainty, which means "unknown", not "nobody".
+ */
+data class LmDestination(val id: String, val name: String, val library: String, val canSee: List<String>?, val cannotSee: List<String>?) {
+    /** One line for the person: who can see this folder, or that the plugin could not tell. */
+    fun audience(): String {
+        if (canSee == null && cannotSee == null) return "Could not read who can see this folder."
+        val parts = mutableListOf<String>()
+        if (canSee != null) parts += "Can see: " + (canSee.takeIf { it.isNotEmpty() }?.joinToString(", ") ?: "nobody")
+        if (cannotSee != null) parts += "Cannot see: " + (cannotSee.takeIf { it.isNotEmpty() }?.joinToString(", ") ?: "nobody")
+        return parts.joinToString(". ") + "."
+    }
+}
 
 /** Where the Label Maker tab stands. */
 sealed interface LmGate {
@@ -34,6 +52,18 @@ object LabelMaker {
     fun isBusy(state: String): Boolean = state == "Applying" || state == "Matching"
 
     /** The plugin says a folder holds several albums in its reason sentence; only then is Split worth offering. */
+    /**
+     * An explanation of the two review reasons that destination folders add (plugin 0.1.13.0), or null for any other reason. The plugin's own sentence is
+     * shown as well; this says what to do about it.
+     */
+    fun destinationReasonHelp(reason: String): String? = when {
+        reason.contains("already exists in", ignoreCase = true) && reason.contains("folder for this album", ignoreCase = true) ->
+            "A folder for this album is already in a different destination. Choose where it should go under \"Goes to\" to settle it."
+        reason.contains("destination chosen for this album no longer exists", ignoreCase = true) ->
+            "The folder you chose was removed in the plugin's settings. It is never replaced by the default on its own: choose another under \"Goes to\"."
+        else -> null
+    }
+
     fun canSplit(album: LmAlbum): Boolean = album.kind == "Album" && Regex("holds \\d+ different albums").containsMatchIn(album.reason)
 
     fun stateLabel(state: String): String = when (state) {
@@ -53,7 +83,7 @@ object LabelMaker {
 
 data class LmProblem(val kind: String, val message: String, val blocking: Boolean)
 
-data class LmLane(val id: String, val name: String, val counts: Map<String, Int>, val problems: List<LmProblem>) {
+data class LmLane(val id: String, val name: String, val counts: Map<String, Int>, val problems: List<LmProblem>, val defaultDestinationId: String = "") {
     fun count(state: String): Int = counts[state] ?: 0
 }
 
@@ -66,6 +96,8 @@ data class LmStatus(
     val counts: Map<String, Int>,
     val lanes: List<LmLane>,
     val musicBrainzTrouble: Boolean,
+    /** Empty for a plugin older than 0.1.13.0. */
+    val destinations: List<LmDestination> = emptyList(),
     /** Set when the plugin refused the websocket start (not an administrator); never set for the REST route. */
     val error: String? = null,
 ) {
@@ -92,6 +124,9 @@ data class LmAlbum(
     val bestTitle: String,
     val bestArtist: String,
     val destination: String,
+    /** The destination folder the album will go to (chosen for it, else its lane's default); empty for a plugin older than 0.1.13.0. */
+    val destinationId: String = "",
+    val destinationName: String = "",
 )
 
 data class LmCandidate(val releaseId: String, val title: String, val artist: String, val country: String, val date: String, val score: Double, val weakFiles: Int)
@@ -134,6 +169,9 @@ enum class LmDuplicateChoice(val wire: String, val label: String) {
     SkipExisting("SkipExisting", "File only the new files"),
 }
 
+/** The answer of a bulk "send to" call: how many albums changed and which ones the plugin refused. */
+data class LmBulkResult(val success: Boolean, val changed: Int, val failed: List<Pair<String, String>>)
+
 /** Reads the Label Maker plugin's answers. Lenient: a missing field becomes a harmless default so a newer plugin cannot break the tab. */
 object LabelMakerParser {
     private fun obj(text: String): JsonObject = AppJson.parseToJsonElement(text).jsonObject
@@ -151,7 +189,19 @@ object LabelMakerParser {
 
     fun info(text: String): LmInfo {
         val o = obj(text)
-        return LmInfo(o.str("PluginVersion"), o.int("ApiLevel"), o.strings("Features").toSet())
+        return LmInfo(o.str("PluginVersion"), o.int("ApiLevel"), o.strings("Features").toSet(), destinations(o))
+    }
+
+    private fun JsonObject.optStrings(key: String): List<String>? = if (this[key] is JsonArray) strings(key) else null
+
+    /** The `Destinations` list of Info or Status. A missing list is an older plugin; missing CanSee/CannotSee mean "could not be read". */
+    fun destinations(o: JsonObject): List<LmDestination> = o.objs("Destinations").map {
+        LmDestination(it.str("Id"), it.str("Name"), it.str("Library"), it.optStrings("CanSee"), it.optStrings("CannotSee"))
+    }.filter { it.id.isNotEmpty() }
+
+    fun bulk(text: String): LmBulkResult {
+        val o = obj(text)
+        return LmBulkResult(o.bool("Success"), o.int("Changed"), o.objs("Failed").map { it.str("Id") to it.str("Message") })
     }
 
     fun gate(info: LmInfo): LmGate =
@@ -170,9 +220,11 @@ object LabelMakerParser {
                 name = lane.str("LaneName"),
                 counts = counts(lane["Counts"]),
                 problems = lane.objs("Problems").map { LmProblem(it.str("Kind"), it.str("Message"), it.bool("Blocking")) },
+                defaultDestinationId = lane.str("DefaultDestinationId"),
             )
         },
         musicBrainzTrouble = (o["Service"] as? JsonObject)?.str("MusicBrainz") == "Trouble",
+        destinations = destinations(o),
         error = o.str("Error").takeIf { it.isNotEmpty() },
     )
 
@@ -196,6 +248,8 @@ object LabelMakerParser {
         bestTitle = o.str("BestTitle"),
         bestArtist = o.str("BestArtist"),
         destination = o.str("Destination"),
+        destinationId = o.str("DestinationId"),
+        destinationName = o.str("DestinationName"),
     )
 
     /** A page of albums: the total that matches and the albums of this page. */

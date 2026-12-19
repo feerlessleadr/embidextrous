@@ -1,4 +1,4 @@
-# Embidextrous: status
+﻿# Embidextrous: status
 
 Snapshot written 2026-11-03 (overwrite, do not append). Detailed history: `docs/status.md` (dated log), `docs/HANDOFF.md` (consolidated picture).
 
@@ -7,6 +7,9 @@ Snapshot written 2026-11-03 (overwrite, do not append). Detailed history: `docs/
 - `main` holds everything (v0.12.0 is tagged on 16165e3; a later docs-only commit records the release). The branch `feat/label-maker-tab` was merged and then deleted (local and origin).
 - Tabs built: Home, Watching (Hall Monitor, Activity), Library (Smart lists, Libraries, Hall Pass, Label Maker), Server (Live, Tasks, Activity, Devices, Plugins), Settings > Notifications.
 - Unit tests: all pass (`./gradlew.bat test --offline`), including 12 in `LabelMakerTest`.
+- **Redesign phase 3 (Home), the Library, Watching and Server restyles built 2026-12-18, uncommitted; see docs/redesign-build-plan.md.**
+- **Redesign phases 0-2 built 2026-12-17, uncommitted, not released**: per-service colours (Settings), light/dark follows the phone, floating pill nav (4 tabs), left navigation flyout and right live panel opened by swipe or buttons, shared components (`ui/Components.kt`). Checked on a private emulator in light and dark (flyouts, Library > Label Maker, Settings colours); unit tests pass. NOT checked: on a real phone, Hall Monitor data in the right panel (mock had none), swipe conflicts with the Hall Pass card swipe, widgets in the new colour. Plan: `docs/redesign-build-plan.md`. Next: phase 3 (Home rebuild with source cards), then per-screen restyles and per-section search. Owner: look at the screenshots, say what to change, then "publish it" when happy.
+- Label Maker destination folders (plugin 0.1.13.0) built 2026-12-17, uncommitted: "Goes to" picker with audience line in the album sheet, "Goes to" on album cards, long-press bulk "Send toâ€¦", `DestinationId` on Preview and Apply, help text for the two new review reasons. Gated on `Info.Features` having `destinations`. Builds and unit tests pass; Checked 2026-12-17 on a private emulator against a mock server that follows the 0.1.13.0 contract (picker, audience lines incl. unknown, DestinationId on Preview, bulk Send to with a refusal, list labels, review-reason help); NOT against the real plugin or on a phone.
 
 ## Done this session
 - README status line fixed (0.11.0, then a Label Maker row).
@@ -18,6 +21,7 @@ Snapshot written 2026-11-03 (overwrite, do not append). Detailed history: `docs/
 Nothing. The working tree has only this uncommitted STATUS.md edit (branch deletion note). Open question for the owner: whether the two stray root files (see Known issues) may be removed.
 
 ## Next steps
+1. Run the new destination UI on the emulator against plugin 0.1.13.0 (needs two or more destinations), then commit and release when the owner says so.
 1. Owner: update the app with Obtainium and the Label Maker plugin to 0.1.11.0; try the tab against the real inbox (dry run is on by default) and report what looks wrong.
 2. Owner: tell the Label Maker session that the app now uses its status channel (`NOTIFICATIONS.md` section 13) and that the tab is released.
 3. Re-run an emulator check of the four post-check UI fixes and the unchecked items (below).

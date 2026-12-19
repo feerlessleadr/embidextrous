@@ -1,4 +1,4 @@
-package com.feerlessleadr.embidextrous.ui
+﻿package com.feerlessleadr.embidextrous.ui
 
 import android.os.Build
 import androidx.compose.foundation.isSystemInDarkTheme
@@ -202,26 +202,17 @@ fun colorSchemeFor(swatch: Swatch, dark: Boolean): ColorScheme {
 fun Swatch.dotColor(): Color = if (this == Swatch.HallMonitor) Color(0xFF8F5CF7) else if (saturation < 0.2f) hsl(hue, 0.06f, 0.5f) else hsl(hue, 0.7f, 0.5f)
 
 /**
- * The app's colours: an accent scheme (Emby green by default) or, when [dynamic] is on and the phone supports it, the
- * wallpaper colours.
+ * The app's colours: the redesign palette (ui/Palette.kt), light or dark by the setting (the phone's own by default), in the Home colour until a screen
+ * wraps itself in [SectionTheme] for its service.
  */
 @Composable
 fun EmbidextrousTheme(
     mode: ThemeMode = ThemeMode.System,
-    accent: Swatch = Swatch.HallMonitor,
-    dynamic: Boolean = false,
+    serviceColors: Map<com.feerlessleadr.embidextrous.data.Service, com.feerlessleadr.embidextrous.data.PluginHue> = emptyMap(),
     content: @Composable () -> Unit,
 ) {
     val dark = useDarkTheme(mode)
-    val context = LocalContext.current
-    val scheme = if (dynamic && dynamicColorSupported) {
-        (if (dark) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)).withNeutralSurfaces(dark)
-    } else {
-        colorSchemeFor(accent, dark)
-    }
-    // The accent in its light form, for the always-dark screens: the dark scheme's primary (the wallpaper one when that is chosen).
-    val onDark = if (dynamic && dynamicColorSupported) dynamicDarkColorScheme(context).primary else colorSchemeFor(accent, true).primary
-    androidx.compose.runtime.CompositionLocalProvider(LocalAccentOnDark provides onDark) {
-        MaterialTheme(colorScheme = scheme, content = content)
+    androidx.compose.runtime.CompositionLocalProvider(LocalDark provides dark, LocalServiceColors provides serviceColors) {
+        SectionTheme(com.feerlessleadr.embidextrous.data.Service.Home, content)
     }
 }

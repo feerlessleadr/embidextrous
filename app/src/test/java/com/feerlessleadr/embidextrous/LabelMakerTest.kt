@@ -168,4 +168,54 @@ class LabelMakerTest {
         assertTrue(LabelMaker.isBusy("Applying"))
         assertFalse(LabelMaker.isBusy("Done"))
     }
+
+    // ----- destination folders (plugin 0.1.13.0) -----
+
+    private val infoJson = """
+        {"PluginVersion":"0.1.13.0","ApiLevel":1,"Features":["events","status","albums","review","statuspush","destinations"],
+         "Destinations":[{"Id":"d1","Name":"Music","Library":"Music","CanSee":["Dad","Mom"],"CannotSee":["Kid"]},
+                         {"Id":"d2","Name":"Kids Music","Library":"Music","CanSee":[],"CannotSee":[]},
+                         {"Id":"d3","Name":"Shared","Library":"Music"}]}
+    """.trimIndent()
+
+    @Test fun readsDestinationsAndSaysWhenTheAudienceIsUnknown() {
+        val info = LabelMakerParser.info(infoJson)
+        assertTrue(info.hasDestinations)
+        assertEquals(listOf("Music", "Kids Music", "Shared"), info.destinations.map { it.name })
+        assertEquals("Can see: Dad, Mom. Cannot see: Kid.", info.destinations[0].audience())
+        assertEquals("Can see: nobody. Cannot see: nobody.", info.destinations[1].audience())
+        // absent lists mean "could not be read", never "nobody"
+        assertEquals("Could not read who can see this folder.", info.destinations[2].audience())
+    }
+
+    @Test fun anOlderPluginHasNoDestinationsAndNothingBreaks() {
+        val info = LabelMakerParser.info("""{"PluginVersion":"0.1.11.0","ApiLevel":1,"Features":["statuspush"]}""")
+        assertFalse(info.hasDestinations)
+        assertTrue(info.destinations.isEmpty())
+        val s = LabelMakerParser.status(statusJson)
+        assertTrue(s.destinations.isEmpty())
+        assertEquals("", s.lanes[0].defaultDestinationId)
+        assertEquals("", LabelMakerParser.albums("""{"Total":1,"Items":[{"Id":"a"}]}""").second[0].destinationId)
+    }
+
+    @Test fun readsLaneDefaultsAndAlbumDestinations() {
+        val s = LabelMakerParser.status("""{"Version":1,"Destinations":[{"Id":"d1","Name":"Music","Library":"M"}],"Lanes":[{"LaneId":"kids","LaneName":"Kids","DefaultDestinationId":"d1","Counts":{},"Problems":[]}]}""")
+        assertEquals("d1", s.lanes[0].defaultDestinationId)
+        assertEquals(1, s.destinations.size)
+        val (_, albums) = LabelMakerParser.albums("""{"Total":1,"Items":[{"Id":"a","State":"NeedsReview","DestinationId":"d1","DestinationName":"Music"}]}""")
+        assertEquals("d1", albums[0].destinationId)
+        assertEquals("Music", albums[0].destinationName)
+    }
+
+    @Test fun readsTheBulkAnswerWithItsFailures() {
+        val r = LabelMakerParser.bulk("""{"Success":false,"Changed":2,"Failed":[{"Id":"a1","Message":"Already filed."}]}""")
+        assertEquals(2, r.changed)
+        assertEquals(listOf("a1" to "Already filed."), r.failed)
+    }
+
+    @Test fun explainsTheTwoDestinationReviewReasons() {
+        assertTrue(LabelMaker.destinationReasonHelp("A folder for this album already exists in Kids Music.")!!.contains("Goes to"))
+        assertTrue(LabelMaker.destinationReasonHelp("The destination chosen for this album no longer exists. Choose another.")!!.contains("removed"))
+        assertNull(LabelMaker.destinationReasonHelp("No edition fits."))
+    }
 }

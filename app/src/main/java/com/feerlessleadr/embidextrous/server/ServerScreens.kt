@@ -70,6 +70,7 @@ import com.feerlessleadr.embidextrous.data.PlayMethod
 import com.feerlessleadr.embidextrous.data.ServerTask
 import com.feerlessleadr.embidextrous.home.AdminHomeViewModel
 import com.feerlessleadr.embidextrous.home.HomeCardShape
+import com.feerlessleadr.embidextrous.ui.HairlineCard
 import com.feerlessleadr.embidextrous.home.PluginsCard
 import com.feerlessleadr.embidextrous.home.okColor
 import com.feerlessleadr.embidextrous.home.warnColor
@@ -194,7 +195,7 @@ private fun PlayingCard(
         PlayMethod.Transcode -> "Transcoding" to warn
         PlayMethod.Unknown -> "Playing" to MaterialTheme.colorScheme.onSurfaceVariant
     }
-    Card(Modifier.fillMaxWidth(), shape = HomeCardShape) {
+    HairlineCard(Modifier.fillMaxWidth()) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 // The poster of what is playing; with none (a live channel, a song without art) the play badge stands in.
@@ -303,7 +304,7 @@ private fun TaskCard(task: ServerTask, now: Long, onAction: () -> Unit) {
         task.lastStatus == null -> "Never run" to MaterialTheme.colorScheme.onSurfaceVariant
         else -> (task.lastStatus) to MaterialTheme.colorScheme.onSurfaceVariant
     }
-    Card(Modifier.fillMaxWidth(), shape = HomeCardShape) {
+    HairlineCard(Modifier.fillMaxWidth()) {
         Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 IconBadge(Icons.Default.Schedule, pillColor, size = 40.dp)
@@ -448,7 +449,7 @@ fun DevicesScreen(vm: ServerToolsViewModel, thisDeviceId: String) {
 private fun DeviceCard(device: DeviceInfo, mine: Boolean, now: Long, onRename: () -> Unit, onRevoke: () -> Unit) {
     val ok = okColor()
     val activeNow = (device.lastActivityMs ?: 0L) > now - 5 * 60_000L
-    Card(Modifier.fillMaxWidth().clip(HomeCardShape).clickable(onClick = onRename), shape = HomeCardShape) {
+    HairlineCard(Modifier.fillMaxWidth().clip(HomeCardShape).clickable(onClick = onRename)) {
         Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             IconBadge(Icons.Default.Devices, if (activeNow) ok else MaterialTheme.colorScheme.primary, size = 44.dp)
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
@@ -524,7 +525,7 @@ fun PluginsTab(adminVm: AdminHomeViewModel) {
     LazyColumn(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(12.dp), contentPadding = PaddingValues(12.dp)) {
         item { PluginsCard(adminVm) }
         item {
-            Card(Modifier.fillMaxWidth(), shape = HomeCardShape) {
+            HairlineCard(Modifier.fillMaxWidth()) {
                 Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text("Plugin manager", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                     Text(

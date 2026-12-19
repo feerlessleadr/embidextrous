@@ -374,17 +374,30 @@ class ApiClient(
         send("POST", "$lmBase/DryRun", buildJsonObject { put("DryRun", dryRun) }.toString())
     }
 
-    private fun lmEditionBody(releaseId: String, onDuplicate: String): String = buildJsonObject {
+    private fun lmEditionBody(releaseId: String, onDuplicate: String, destinationId: String): String = buildJsonObject {
         put("ReleaseId", releaseId)
         if (onDuplicate.isNotEmpty()) put("OnDuplicate", onDuplicate)
+        // Only sent when the plugin has destinations and one is known: an older plugin never sees the field.
+        if (destinationId.isNotEmpty()) put("DestinationId", destinationId)
     }.toString()
 
-    /** What using this edition would do. Changes nothing. [onDuplicate] is "", "KeepBoth", "Replace" or "SkipExisting". */
-    suspend fun lmPreview(id: String, releaseId: String, onDuplicate: String): LmPreview =
-        LabelMakerParser.preview(send("POST", "$lmBase/Albums/${seg(id)}/Preview", lmEditionBody(releaseId, onDuplicate)))
+    /** What using this edition would do. Changes nothing. [onDuplicate] is "", "KeepBoth", "Replace" or "SkipExisting"; [destinationId] "" leaves the folder to the plugin. */
+    suspend fun lmPreview(id: String, releaseId: String, onDuplicate: String, destinationId: String = ""): LmPreview =
+        LabelMakerParser.preview(send("POST", "$lmBase/Albums/${seg(id)}/Preview", lmEditionBody(releaseId, onDuplicate, destinationId)))
 
-    suspend fun lmApply(id: String, releaseId: String, onDuplicate: String): LmActionResult =
-        LabelMakerParser.action(send("POST", "$lmBase/Albums/${seg(id)}/Apply", lmEditionBody(releaseId, onDuplicate)))
+    suspend fun lmApply(id: String, releaseId: String, onDuplicate: String, destinationId: String = ""): LmActionResult =
+        LabelMakerParser.action(send("POST", "$lmBase/Albums/${seg(id)}/Apply", lmEditionBody(releaseId, onDuplicate, destinationId)))
+
+    /** Chooses the destination folder of one album ("" = back to its lane's default). Moves nothing. Plugin 0.1.13.0. */
+    suspend fun lmSetDestination(id: String, destinationId: String): LmActionResult =
+        LabelMakerParser.action(send("POST", "$lmBase/Albums/${seg(id)}/Destination", buildJsonObject { put("DestinationId", destinationId) }.toString()))
+
+    /** The same for several albums at once. */
+    suspend fun lmSetDestinations(ids: List<String>, destinationId: String): LmBulkResult =
+        LabelMakerParser.bulk(send("POST", "$lmBase/Albums/Destination", buildJsonObject {
+            put("Ids", kotlinx.serialization.json.JsonArray(ids.map { JsonPrimitive(it) }))
+            put("DestinationId", destinationId)
+        }.toString()))
 
     suspend fun lmSearch(id: String, artist: String, album: String): LmSearchResult =
         LabelMakerParser.search(send("POST", "$lmBase/Albums/${seg(id)}/Search", buildJsonObject { put("Artist", artist); put("Album", album) }.toString()))

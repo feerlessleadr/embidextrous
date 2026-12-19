@@ -57,6 +57,12 @@ import com.feerlessleadr.embidextrous.data.AppProfile
 import com.feerlessleadr.embidextrous.data.Density
 import com.feerlessleadr.embidextrous.data.Profiles
 import com.feerlessleadr.embidextrous.data.Swatch
+import com.feerlessleadr.embidextrous.data.PluginHue
+import com.feerlessleadr.embidextrous.data.Service
+import androidx.compose.foundation.border
+import androidx.compose.material3.TextButton
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import com.feerlessleadr.embidextrous.data.ThemeMode
 
 /** One group of settings: a rounded card with an icon and a title. */
@@ -77,8 +83,7 @@ private fun SettingsCard(title: String, icon: ImageVector, tint: Color, content:
 @Composable
 fun SettingsScreen(container: AppContainer, onBackups: () -> Unit, onNotifications: () -> Unit) {
     val theme by container.settings.themeMode.collectAsStateWithLifecycle()
-    val accent by container.settings.accent.collectAsStateWithLifecycle()
-    val dynamic by container.settings.dynamicColor.collectAsStateWithLifecycle()
+    val serviceColors by container.settings.serviceColors.collectAsStateWithLifecycle()
     val density by container.settings.density.collectAsStateWithLifecycle()
     val session by container.session.collectAsStateWithLifecycle()
 
@@ -101,27 +106,30 @@ fun SettingsScreen(container: AppContainer, onBackups: () -> Unit, onNotificatio
                     }
                 }
                 HorizontalDivider(color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.08f))
-                Text("Accent colour", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Swatch.entries.forEach { swatch ->
-                        SwatchDot(swatch, selected = !dynamic && accent == swatch, onClick = {
-                            container.settings.setDynamicColor(false)
-                            container.settings.setAccent(swatch)
-                        })
-                    }
-                }
-                Text(
-                    if (dynamic) "Using your wallpaper colours." else accent.label,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                if (dynamicColorSupported) {
-                    Row(Modifier.fillMaxWidth().clickable { container.settings.setDynamicColor(!dynamic) }, verticalAlignment = Alignment.CenterVertically) {
-                        Column(Modifier.weight(1f)) {
-                            Text("Match my wallpaper", style = MaterialTheme.typography.bodyLarge)
-                            Text("Material You: the colours follow your phone's wallpaper", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text("Colour for each part of the app", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Service.entries.forEach { service ->
+                    val chosen = serviceColors[service] ?: service.default
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(service.label, Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
+                            if (serviceColors[service] != null) {
+                                TextButton(onClick = { container.settings.setServiceColor(service, null) }) { Text("Reset") }
+                            }
                         }
-                        Switch(checked = dynamic, onCheckedChange = container.settings::setDynamicColor)
+                        FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                            PluginHue.entries.forEach { hue ->
+                                val roles = Palette.roles(hue, LocalDark.current)
+                                Box(
+                                    Modifier
+                                        .size(34.dp)
+                                        .clip(CircleShape)
+                                        .background(roles.accent)
+                                        .border(if (hue == chosen) 3.dp else 0.dp, MaterialTheme.colorScheme.onSurface, CircleShape)
+                                        .clickable { container.settings.setServiceColor(service, hue) }
+                                        .semantics { contentDescription = "${service.label}: ${hue.label}" },
+                                )
+                            }
+                        }
                     }
                 }
             }

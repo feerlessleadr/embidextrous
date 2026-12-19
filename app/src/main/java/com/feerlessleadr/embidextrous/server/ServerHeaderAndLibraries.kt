@@ -44,6 +44,7 @@ import androidx.lifecycle.repeatOnLifecycle
 import com.feerlessleadr.embidextrous.data.ServerAdminParser
 import com.feerlessleadr.embidextrous.home.AdminHomeViewModel
 import com.feerlessleadr.embidextrous.home.HomeCardShape
+import com.feerlessleadr.embidextrous.ui.HairlineCard
 import com.feerlessleadr.embidextrous.home.okColor
 import com.feerlessleadr.embidextrous.home.warnColor
 import com.feerlessleadr.embidextrous.ui.IconBadge
@@ -126,7 +127,7 @@ fun LibrariesScreen(vm: ServerToolsViewModel) {
                         "music" -> Icons.Default.MusicNote to ServerAdminParser.countFilter(lib.type).second
                         else -> Icons.Default.Folder to ServerAdminParser.countFilter(lib.type).second
                     }
-                    Card(Modifier.fillMaxWidth(), shape = HomeCardShape) {
+                    HairlineCard(Modifier.fillMaxWidth()) {
                         Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                             IconBadge(icon, MaterialTheme.colorScheme.primary, size = 48.dp)
                             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {

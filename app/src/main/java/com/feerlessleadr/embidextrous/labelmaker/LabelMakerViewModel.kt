@@ -9,8 +9,10 @@ import com.feerlessleadr.embidextrous.data.LabelMakerParser
 import com.feerlessleadr.embidextrous.data.LmAlbum
 import com.feerlessleadr.embidextrous.data.LmAlbumDetail
 import com.feerlessleadr.embidextrous.data.LmCandidate
+import com.feerlessleadr.embidextrous.data.LmDestination
 import com.feerlessleadr.embidextrous.data.LmDuplicateChoice
 import com.feerlessleadr.embidextrous.data.LmGate
+import com.feerlessleadr.embidextrous.data.LmInfo
 import com.feerlessleadr.embidextrous.data.LmPreview
 import com.feerlessleadr.embidextrous.data.LmStatus
 import com.feerlessleadr.embidextrous.push.EmbyTopic
@@ -68,7 +70,18 @@ data class LabelMakerState(
     val total: Int = 0,
     val loading: Boolean = false,
     val detail: LmDetailState? = null,
-)
+    /** What /Info said; null until read. */
+    val info: LmInfo? = null,
+    /** Album ids ticked for the bulk "Send to…". */
+    val selected: Set<String> = emptySet(),
+) {
+    /** The destination folders, only when the plugin supports them (Info.Features has "destinations"); the live Status list wins over the one in Info. */
+    val destinations: List<LmDestination>
+        get() = if (info?.hasDestinations == true) status?.destinations.orEmpty().ifEmpty { info.destinations } else emptyList()
+
+    /** The picker is only worth showing when there is a choice. */
+    val canPickDestination: Boolean get() = destinations.size > 1
+}
 
 /**
  * The Label Maker tab: the live status of the music ingest plugin, the list of albums with the filters that matter (starting with the ones that need a
@@ -89,7 +102,7 @@ class LabelMakerViewModel(private val container: AppContainer) : ViewModel() {
         viewModelScope.launch {
             val api = container.api() ?: return@launch
             val gate = try {
-                LabelMakerParser.gate(api.lmInfo().also { info -> featuresSeen = info.features })
+                LabelMakerParser.gate(api.lmInfo().also { info -> featuresSeen = info.features; _state.update { it.copy(info = info) } })
             } catch (e: ApiException) {
                 when {
                     e.isUnauthorized -> { container.signOut(); return@launch }
@@ -218,6 +231,55 @@ class LabelMakerViewModel(private val container: AppContainer) : ViewModel() {
         }
     }
 
+    // ----- sending albums to a destination folder (plugin 0.1.13.0) ---------------------------------------------------
+
+    fun toggleSelected(id: String) = _state.update { it.copy(selected = if (id in it.selected) it.selected - id else it.selected + id) }
+
+    fun clearSelection() = _state.update { it.copy(selected = emptySet()) }
+
+    /** Sends every ticked album to [destinationId] ("" = each lane's default). Nothing moves; the choice is used when the album is filed. */
+    fun sendSelectedTo(destinationId: String) {
+        val ids = _state.value.selected.toList()
+        if (ids.isEmpty()) return
+        viewModelScope.launch {
+            val api = container.api() ?: return@launch
+            try {
+                val r = api.lmSetDestinations(ids, destinationId)
+                val where = _state.value.destinations.firstOrNull { it.id == destinationId }?.name ?: "the lane's default folder"
+                _messages.tryEmit(
+                    when {
+                        r.failed.isEmpty() -> "${r.changed} ${if (r.changed == 1) "album" else "albums"} will go to $where."
+                        else -> "${r.changed} changed, ${r.failed.size} refused: " + r.failed.take(3).joinToString("; ") { (_, m) -> m.ifEmpty { "no reason given" } }
+                    },
+                )
+                // Keep the failed ones ticked so the person can see which they were.
+                val failedIds = r.failed.map { it.first }.toSet()
+                _state.update { it.copy(selected = it.selected.filter { id -> id in failedIds }.toSet()) }
+                refreshStatus(api)
+                reloadList(quiet = true)
+            } catch (e: ApiException) {
+                failed(e)
+            }
+        }
+    }
+
+    /** Chooses the folder for the open album ("" = lane default). The preview is dropped: its notes and folder were for the old choice. */
+    fun setDestination(destinationId: String) {
+        viewModelScope.launch {
+            val (api, d) = detailApi() ?: return@launch
+            updateDetail { it.copy(busy = true) }
+            try {
+                val r = api.lmSetDestination(d.album.id, destinationId)
+                _messages.tryEmit(r.message.ifEmpty { if (r.success) "Saved. Nothing is moved until the album is filed." else "That did not work." })
+                updateDetail { it.copy(busy = false, preview = if (r.success) null else it.preview, previewChoice = if (r.success) LmDuplicateChoice.Ask else it.previewChoice) }
+                afterAction(api, d.album.id)
+            } catch (e: ApiException) {
+                updateDetail { it.copy(busy = false) }
+                failed(e)
+            }
+        }
+    }
+
     // ----- the plugin's switches ------------------------------------------------------------------------------------
 
     fun checkNow() = act("Checking the inbox…") { it.lmRun() }
@@ -286,13 +348,25 @@ class LabelMakerViewModel(private val container: AppContainer) : ViewModel() {
         return api to d
     }
 
+    /**
+     * The folder to name in Preview and Apply: the one the person chose, never the lane's default. Naming the default would count as a choice and
+     * silently settle a "folder already exists in another destination" review, which must stay the person's decision. (A choice is also remembered by
+     * the plugin, so leaving the field out still files it there.)
+     */
+    private fun destinationFor(album: LmAlbum): String {
+        val s = _state.value
+        if (!s.canPickDestination) return ""
+        val laneDefault = s.status?.lanes?.firstOrNull { it.id == album.laneId }?.defaultDestinationId.orEmpty()
+        return album.destinationId.takeIf { it != laneDefault }.orEmpty()
+    }
+
     /** Asks what using this edition would do. [choice] is what to do about files the library already has. */
     fun preview(releaseId: String, choice: LmDuplicateChoice = LmDuplicateChoice.Ask) {
         viewModelScope.launch {
             val (api, d) = detailApi() ?: return@launch
             updateDetail { it.copy(busy = true) }
             try {
-                val p = api.lmPreview(d.album.id, releaseId, choice.wire)
+                val p = api.lmPreview(d.album.id, releaseId, choice.wire, destinationFor(d.album))
                 updateDetail { it.copy(preview = p, previewChoice = choice, busy = false) }
                 if (!p.success && p.message.isNotEmpty()) _messages.tryEmit(p.message)
             } catch (e: ApiException) {
@@ -312,7 +386,7 @@ class LabelMakerViewModel(private val container: AppContainer) : ViewModel() {
             val (api, d) = detailApi() ?: return@launch
             updateDetail { it.copy(busy = true) }
             try {
-                val r = api.lmApply(d.album.id, p.releaseId, choice.wire)
+                val r = api.lmApply(d.album.id, p.releaseId, choice.wire, destinationFor(d.album))
                 _messages.tryEmit(r.message.ifEmpty { if (r.success) "Done." else "That did not work." })
                 updateDetail { if (r.success) it.copy(busy = false, preview = null, found = null, foundMessage = "") else it.copy(busy = false) }
                 afterAction(api, d.album.id)

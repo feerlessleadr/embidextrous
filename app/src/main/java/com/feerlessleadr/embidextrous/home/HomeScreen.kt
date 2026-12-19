@@ -37,6 +37,8 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
+import com.feerlessleadr.embidextrous.data.Service
+import com.feerlessleadr.embidextrous.ui.SectionTheme
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -168,19 +170,6 @@ private fun HomeContent(
     val cardsToShow = layout.visible(HomeCard.availableFor(administrator = admin != null))
 
     Scaffold(
-        topBar = {
-            TopAppBar(
-                title = {
-                    Column {
-                        Text("Home")
-                        Text(subtitle(state, now), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    }
-                },
-                actions = {
-                    IconButton(onClick = onCustomise) { Icon(Icons.Default.Tune, contentDescription = "Customise Home") }
-                },
-            )
-        },
         snackbarHost = { SnackbarHost(snackbar) },
     ) { padding ->
         PullToRefreshBox(
@@ -193,6 +182,12 @@ private fun HomeContent(
             modifier = Modifier.padding(padding).fillMaxSize(),
         ) {
             LazyColumn(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(12.dp), contentPadding = PaddingValues(12.dp)) {
+                item(key = "header") {
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        Text(subtitle(state, now), Modifier.weight(1f).padding(start = 6.dp), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        IconButton(onClick = onCustomise) { Icon(Icons.Default.Tune, contentDescription = "Customise Home") }
+                    }
+                }
                 item(key = "status") {
                     StatusCard(
                         attention = attention,
@@ -205,9 +200,9 @@ private fun HomeContent(
                 for (card in cardsToShow) {
                     when (card) {
                         HomeCard.WatchingNow -> if (watching.isNotEmpty()) {
-                            item(key = "watching") { SectionTitle("Watching now", HomeIcons.Watching) }
+                            item(key = "watching") { SectionTheme(Service.Watching) { SectionTitle("Watching now", HomeIcons.Watching) } }
                             for (c in watching) {
-                                item(key = "watch-${c.status.userId}") {
+                                item(key = "watch-${c.status.userId}") { SectionTheme(Service.Watching) {
                                     WatchingNowCard(
                                         card = c,
                                         nowMs = now,
@@ -216,7 +211,7 @@ private fun HomeContent(
                                         onAdd = { vm.extend(c.status, QUICK_ADD_MINUTES) },
                                         onStop = { dialog = HomeDialog.Stop(c.status, c.status.nowPlaying?.itemName.orEmpty()) },
                                     )
-                                }
+                                } }
                             }
                         }
                         HomeCard.Kids -> if (state.loaded && state.cards.isEmpty()) {
@@ -229,20 +224,20 @@ private fun HomeContent(
                             }
                         } else if (state.cards.isNotEmpty()) {
                             item(key = "kids-title") { SectionTitle("Kids today", HomeIcons.Kids) }
-                            item(key = "kids") { KidsCard(state.cards, now, vm::avatar, onOpenWatching) }
+                            item(key = "kids") { SectionTheme(Service.Watching) { KidsCard(state.cards, now, vm::avatar, onOpenWatching) } }
                         }
                         HomeCard.Bedtime -> if (candidates.isNotEmpty()) {
-                            item(key = "bedtime") {
+                            item(key = "bedtime") { SectionTheme(Service.Watching) {
                                 BedtimeCard(
                                     anyTimedOut = timedOut.isNotEmpty(),
                                     onBedtime = { dialog = HomeDialog.Bedtime },
                                     onEndTimeOuts = { dialog = HomeDialog.EndTimeOuts },
                                 )
-                            }
+                            } }
                         }
-                        HomeCard.SmartLists -> if (admin != null) item(key = "smart-lists") { SmartListsCard(admin, now) }
-                        HomeCard.Server -> if (admin != null) item(key = "server") { ServerCard(admin.server, admin.onOpenServer) }
-                        HomeCard.Plugins -> if (admin != null) item(key = "plugins") { PluginsCard(admin.server, admin.onOpenPlugins) }
+                        HomeCard.SmartLists -> if (admin != null) item(key = "smart-lists") { SectionTheme(Service.SmartLists) { SmartListsCard(admin, now) } }
+                        HomeCard.Server -> if (admin != null) item(key = "server") { SectionTheme(Service.Server) { ServerCard(admin.server, admin.onOpenServer) } }
+                        HomeCard.Plugins -> if (admin != null) item(key = "plugins") { SectionTheme(Service.Server) { PluginsCard(admin.server, admin.onOpenPlugins) } }
                     }
                 }
             }
