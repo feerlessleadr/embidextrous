@@ -70,13 +70,15 @@ import com.feerlessleadr.embidextrous.data.TrUser
 import com.feerlessleadr.embidextrous.data.TrViolation
 import com.feerlessleadr.embidextrous.data.TrWindow
 import com.feerlessleadr.embidextrous.home.HomeCardShape
+import com.feerlessleadr.embidextrous.ui.GroupTabs
 import com.feerlessleadr.embidextrous.ui.HairlineCard
+import com.feerlessleadr.embidextrous.ui.SubTab
 import com.feerlessleadr.embidextrous.home.okColor
 import com.feerlessleadr.embidextrous.home.warnColor
 import com.feerlessleadr.embidextrous.ui.IconBadge
 import com.feerlessleadr.embidextrous.ui.Pill
 
-private enum class TrSection(val label: String) { Now("Now"), History("History"), Violations("Violations"), People("People") }
+private enum class TrSection(val label: String) { History("History"), Violations("Violations"), People("People") }
 
 private fun ago(ms: Long?, now: Long): String = when {
     ms == null -> ""
@@ -226,42 +228,32 @@ fun ColumnScope.TracearrConnectionForm(container: AppContainer) {
 @Composable
 private fun TracearrReady(vm: TracearrViewModel, container: AppContainer, gate: TrGate.Ready) {
     val state by vm.state.collectAsStateWithLifecycle()
-    var section by rememberSaveable { mutableStateOf(TrSection.Now) }
-    var menu by remember { mutableStateOf(false) }
-    var editing by remember { mutableStateOf(false) }
+    // Tracearr's tabs swipe like every other tool's. The live "Now" view is in the Right now panel, so there is no Now tab (docs/redesign-v2.md).
+    var section by rememberSaveable { mutableStateOf(TrSection.History) }
     val ok = okColor()
     val warn = warnColor()
     val now = System.currentTimeMillis()
-    Column(Modifier.fillMaxSize()) {
-        Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 4.dp, top = 6.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text("Tracearr ${gate.tracearrVersion}", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
-            gate.servers.forEach { s -> Pill(s.name + if (s.status == "up") "" else " · ${s.status}", if (s.status == "up") ok else warn) }
-            Box(Modifier.weight(1f))
-            Box {
-                IconButton(onClick = { menu = true }) { Icon(Icons.Default.MoreVert, contentDescription = "Tracearr options") }
-                DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
-                    DropdownMenuItem(text = { Text("Change connection…") }, onClick = { menu = false; editing = !editing })
-                }
-            }
-        }
-        Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            TrSection.entries.forEach { s -> FilterChip(selected = section == s, onClick = { section = s; editing = false }, label = { Text(s.label) }) }
-        }
-        Box(Modifier.weight(1f)) {
-            if (editing) {
-                LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(12.dp)) { item { TracearrConnectionCard(container) } }
-            } else {
+    GroupTabs(
+        tabs = TrSection.entries.map { s ->
+            SubTab(s.name, s.label) {
                 PullToRefreshBox(isRefreshing = false, onRefresh = vm::load, modifier = Modifier.fillMaxSize()) {
-                    when (section) {
-                        TrSection.Now -> NowSection(vm, state, now)
+                    when (s) {
                         TrSection.History -> HistorySection(vm, state, now)
                         TrSection.Violations -> ViolationsSection(vm, state, now)
                         TrSection.People -> PeopleSection(state)
                     }
                 }
             }
-        }
-    }
+        },
+        selectedKey = section.name,
+        onSelect = { key -> TrSection.entries.firstOrNull { it.name == key }?.let { section = it } },
+        header = {
+            Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("Tracearr ${gate.tracearrVersion}", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                gate.servers.forEach { s -> Pill(s.name + if (s.status == "up") "" else " \u00B7 ${s.status}", if (s.status == "up") ok else warn) }
+            }
+        },
+    )
 }
 
 @Composable
@@ -284,51 +276,6 @@ private fun Empty(icon: androidx.compose.ui.graphics.vector.ImageVector, title: 
         IconBadge(icon, MaterialTheme.colorScheme.primary, size = 80.dp)
         Text(title, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
         Text(text, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-    }
-}
-
-// ---- Now ------------------------------------------------------------------------------------------------
-
-@Composable
-private fun NowSection(vm: TracearrViewModel, state: TracearrState, now: Long) {
-    val streams = state.streams
-    when {
-        streams == null && state.streamsError != null -> Empty(Icons.Default.Warning, "Could not load streams", state.streamsError)
-        streams == null -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
-        streams.streams.isEmpty() -> Empty(Icons.Default.PlayArrow, "Nothing is playing", "Streams Tracearr sees appear here. Pull down to look again.")
-        else -> LazyColumn(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(10.dp), contentPadding = PaddingValues(12.dp)) {
-            item {
-                val s = streams.summary
-                Text(
-                    "${s.total} playing · ${s.directPlays} direct play, ${s.directStreams} direct stream, ${s.transcodes} transcoding" + if (s.totalBitrate.isNotBlank() && s.totalBitrate != "—") " · ${s.totalBitrate}" else "",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(start = 6.dp),
-                )
-            }
-            items(streams.streams, key = { it.id }) { StreamCard(vm, it) }
-        }
-    }
-}
-
-@Composable
-private fun StreamCard(vm: TracearrViewModel, s: TrStream) {
-    val warn = warnColor()
-    HairlineCard(Modifier.fillMaxWidth()) {
-        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                Poster(vm, s.posterPath, Modifier.size(width = 56.dp, height = 84.dp))
-                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    Text(s.title.ifEmpty { "Playing" }, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                    s.subtitle?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
-                    Text(s.username, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold)
-                    Text(listOfNotNull(s.device, s.platform).distinct().joinToString(" · ") + (s.resolution?.let { " · $it" } ?: ""), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
-                Pill(if (s.paused) "Paused" else if (s.transcode) "Transcoding" else "Direct", if (s.paused || s.transcode) warn else okColor())
-            }
-            val total = s.durationMs
-            if (total != null && total > 0) LinearProgressIndicator(progress = { (s.progressMs.toFloat() / total).coerceIn(0f, 1f) }, modifier = Modifier.fillMaxWidth())
-        }
     }
 }
 

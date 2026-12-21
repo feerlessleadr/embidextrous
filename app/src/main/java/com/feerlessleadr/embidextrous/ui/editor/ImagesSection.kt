@@ -89,6 +89,23 @@ fun ImagesSection(state: EditorUiState, vm: EditorViewModel) {
             }
         }
 
+        state.pendingImages.forEach { (type, picture) ->
+            Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)), modifier = Modifier.fillMaxWidth()) {
+                Row(Modifier.padding(10.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Box(Modifier.size(72.dp)) {
+                        picture.preview?.let { Image(it.asImageBitmap(), contentDescription = type, contentScale = ContentScale.Crop, modifier = Modifier.size(72.dp)) }
+                    }
+                    Column(Modifier.weight(1f)) {
+                        Text(IMAGE_TYPE_LABELS.firstOrNull { it.first == type }?.second ?: type, style = MaterialTheme.typography.titleSmall)
+                        Text("Uploads when you save the list", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    IconButton(onClick = { vm.deleteImage(type) }) {
+                        Icon(Icons.Default.Delete, contentDescription = "Remove image", tint = MaterialTheme.colorScheme.error)
+                    }
+                }
+            }
+        }
+
         DropdownField(
             label = "Add or replace",
             selectedText = IMAGE_TYPE_LABELS.firstOrNull { it.first == pendingType }?.second ?: pendingType,

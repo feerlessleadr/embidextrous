@@ -63,30 +63,20 @@ import androidx.compose.material.icons.filled.Schedule
 import com.feerlessleadr.embidextrous.data.AppProfile
 import com.feerlessleadr.embidextrous.data.Profiles
 import com.feerlessleadr.embidextrous.data.Session
-import com.feerlessleadr.embidextrous.home.AdminHome
 import com.feerlessleadr.embidextrous.home.AdminHomeViewModel
-import com.feerlessleadr.embidextrous.home.CustomiseHomeScreen
-import com.feerlessleadr.embidextrous.home.HomeScreen
-import com.feerlessleadr.embidextrous.server.ActivityScreen
-import com.feerlessleadr.embidextrous.server.DevicesScreen
-import com.feerlessleadr.embidextrous.server.LibrariesScreen
-import com.feerlessleadr.embidextrous.server.LiveScreen
 import com.feerlessleadr.embidextrous.server.PluginManagerTab
 import com.feerlessleadr.embidextrous.hallpass.HallPassTab
 import com.feerlessleadr.embidextrous.hallpass.HallPassViewModel
 import com.feerlessleadr.embidextrous.labelmaker.LabelMakerTab
 import com.feerlessleadr.embidextrous.labelmaker.LabelMakerViewModel
 import com.feerlessleadr.embidextrous.server.PluginManagerViewModel
-import com.feerlessleadr.embidextrous.server.PluginsTab
-import com.feerlessleadr.embidextrous.server.ServerHeader
-import com.feerlessleadr.embidextrous.server.ServerToolsViewModel
-import com.feerlessleadr.embidextrous.server.TasksScreen
 import com.feerlessleadr.embidextrous.ui.ComingSoon
 import com.feerlessleadr.embidextrous.ui.GroupTabs
 import com.feerlessleadr.embidextrous.ui.AppShell
 import com.feerlessleadr.embidextrous.ui.DrawerItem
 import com.feerlessleadr.embidextrous.ui.LivePanel
-import com.feerlessleadr.embidextrous.ui.NavTab
+import com.feerlessleadr.embidextrous.ui.RightNowViewModel
+import com.feerlessleadr.embidextrous.ui.LocalInTabbedGroup
 import com.feerlessleadr.embidextrous.ui.SectionTheme
 import com.feerlessleadr.embidextrous.data.Service
 import com.feerlessleadr.embidextrous.ui.SubTab
@@ -167,11 +157,26 @@ private fun Root(container: AppContainer) {
 }
 
 
-private const val ROUTE_HOME = "home"
 private const val ROUTE_WATCHING = "watching"
-private const val ROUTE_LIBRARY = "library"
-private const val ROUTE_SERVER = "server"
+private const val ROUTE_TRACEARR = "tracearr"
+private const val ROUTE_SMARTLISTS = "smartlists"
+private const val ROUTE_LABELMAKER = "labelmaker"
+private const val ROUTE_HALLPASS = "hallpass"
+private const val ROUTE_PLUGINS = "plugins"
 private const val ROUTE_SETTINGS = "settings"
+
+/** Which tool a (group, tab) link from the live panel, a notification or a widget means in the v2 menu. Null when that tool is not shown to this account. */
+private fun routeFor(group: String, tab: String, smartLists: Boolean, adminCards: Boolean): String? = when {
+    group == "watching" && tab == "tracearr" -> ROUTE_TRACEARR
+    group == "watching" -> ROUTE_WATCHING
+    group == "library" && tab == "hallpass" -> if (smartLists) ROUTE_HALLPASS else null
+    group == "library" && tab == "labelmaker" -> if (smartLists) ROUTE_LABELMAKER else null
+    group == "library" -> if (smartLists) ROUTE_SMARTLISTS else null
+    group == "server" -> if (adminCards) ROUTE_PLUGINS else null
+    else -> null
+}
+
+private val TOOL_ROUTES = setOf(ROUTE_WATCHING, ROUTE_TRACEARR, ROUTE_SMARTLISTS, ROUTE_LABELMAKER, ROUTE_HALLPASS, ROUTE_PLUGINS, ROUTE_SETTINGS)
 
 @Composable
 private fun SignedIn(container: AppContainer, session: Session) {
@@ -181,27 +186,18 @@ private fun SignedIn(container: AppContainer, session: Session) {
     val listsVm: ListsViewModel = viewModel(key = "lists-$token", factory = viewModelFactory { initializer { ListsViewModel(container) } })
     val watchVm: HallMonitorViewModel = viewModel(key = "watching-$token", factory = viewModelFactory { initializer { HallMonitorViewModel(container) } })
     val adminVm: AdminHomeViewModel = viewModel(key = "admin-$token", factory = viewModelFactory { initializer { AdminHomeViewModel(container) } })
-    val toolsVm: ServerToolsViewModel = viewModel(key = "tools-$token", factory = viewModelFactory { initializer { ServerToolsViewModel(container) } })
     val pluginVm: PluginManagerViewModel = viewModel(key = "plugins-$token", factory = viewModelFactory { initializer { PluginManagerViewModel(container) } })
     val tracearrVm: TracearrViewModel = viewModel(key = "tracearr-$token", factory = viewModelFactory { initializer { TracearrViewModel(container) } })
     val hallPassVm: HallPassViewModel = viewModel(key = "hallpass-$token", factory = viewModelFactory { initializer { HallPassViewModel(container) } })
     val labelMakerVm: LabelMakerViewModel = viewModel(key = "labelmaker-$token", factory = viewModelFactory { initializer { LabelMakerViewModel(container) } })
+    val rightNowVm: RightNowViewModel = viewModel(key = "rightnow-$token", factory = viewModelFactory { initializer { RightNowViewModel(container) } })
 
-    // The tabs follow the phone's profile; Smart Lists also needs an administrator account (the SmartLists plugin demands one).
+    // The tools follow the phone's profile; Smart Lists, Label Maker and Hall Pass also need an administrator account (the plugins demand one).
     val profile by container.settings.profile.collectAsStateWithLifecycle()
     val customSmartLists by container.settings.customSmartLists.collectAsStateWithLifecycle()
     val smartLists = Profiles.showsSmartLists(profile, session.isAdministrator, customSmartLists)
     val adminCards = Profiles.showsAdminCards(profile, session.isAdministrator, customSmartLists)
-    val homeLayout by container.settings.homeLayout.collectAsStateWithLifecycle()
-    var librarySection by rememberSaveable { mutableStateOf("lists") }
-    val libraryService = when (librarySection) { "hallpass" -> Service.HallPass; "labelmaker" -> Service.LabelMaker; else -> Service.SmartLists }
-    val tabs = buildList {
-        add(NavTab(ROUTE_HOME, "Home", Icons.Filled.Home, Service.Home))
-        add(NavTab(ROUTE_WATCHING, "Hall Monitor", Icons.Filled.Visibility, Service.Watching))
-        if (smartLists) add(NavTab(ROUTE_LIBRARY, "Library", Icons.Filled.VideoLibrary, libraryService))
-        if (adminCards) add(NavTab(ROUTE_SERVER, "Server", Icons.Filled.Dns, Service.Server))
-    }
-    // The music tools are read once the person is signed in (not when their tab is opened), so the Right now panel always knows their state.
+    // The music tools are read once the person is signed in (not when their screen is opened), so the Right now panel always knows their state.
     LaunchedEffect(token, smartLists) {
         if (smartLists) {
             labelMakerVm.load()
@@ -211,7 +207,6 @@ private fun SignedIn(container: AppContainer, session: Session) {
     LaunchedEffect(token, smartLists) { if (smartLists) labelMakerVm.live() }
     val entry by nav.currentBackStackEntryAsState()
     val route = entry?.destination?.route
-    val showBar = tabs.any { it.route == route }
     val goTo: (String) -> Unit = { target ->
         nav.navigate(target) {
             popUpTo(nav.graph.findStartDestination().id) { saveState = true }
@@ -219,77 +214,41 @@ private fun SignedIn(container: AppContainer, session: Session) {
             restoreState = true
         }
     }
-    // Each group remembers which of its tabs is open; a link from Home names the exact tab it wants.
-    var watchingSection by rememberSaveable { mutableStateOf("hall") }
-    var serverSection by rememberSaveable { mutableStateOf("live") }
-    val goToTab: (String, String) -> Unit = { target, tab ->
-        when (target) {
-            ROUTE_WATCHING -> watchingSection = tab
-            ROUTE_LIBRARY -> librarySection = tab
-            ROUTE_SERVER -> serverSection = tab
-        }
-        goTo(target)
-    }
+    val goToLink: (String, String) -> Unit = { group, tab -> routeFor(group, tab, smartLists, adminCards)?.let(goTo) }
 
     val openRequest by container.openRequest.collectAsStateWithLifecycle()
     LaunchedEffect(openRequest) {
         val request = openRequest ?: return@LaunchedEffect
         val (group, tab) = request.split("/").let { it.getOrNull(0).orEmpty() to it.getOrNull(1).orEmpty() }
-        val target = when (group) {
-            "watching" -> ROUTE_WATCHING
-            "library" -> if (smartLists) ROUTE_LIBRARY else null
-            "server" -> if (adminCards) ROUTE_SERVER else null
-            else -> null
-        }
-        if (target != null) goToTab(target, tab)
+        goToLink(group, tab)
         container.openRequest.value = null
     }
 
-    // The colour of the screen in front: each service has its own (changeable in Settings); the Library follows its open tab.
-    val service = when (route) {
-        ROUTE_WATCHING -> Service.Watching
-        ROUTE_LIBRARY -> when (librarySection) {
-            "hallpass" -> Service.HallPass
-            "labelmaker" -> Service.LabelMaker
-            else -> Service.SmartLists
-        }
-        ROUTE_SERVER -> Service.Server
-        else -> if (route?.startsWith("editor") == true) Service.SmartLists else Service.Home
-    }
     val title = when (route) {
         ROUTE_WATCHING -> "Hall Monitor"
-        ROUTE_LIBRARY -> "Library"
-        ROUTE_SERVER -> "Server"
-        else -> "Home"
+        ROUTE_TRACEARR -> "Tracearr"
+        ROUTE_SMARTLISTS -> "Smart Lists"
+        ROUTE_LABELMAKER -> "Label Maker"
+        ROUTE_HALLPASS -> "Hall Pass"
+        ROUTE_PLUGINS -> "Plugins"
+        ROUTE_SETTINGS -> "Settings"
+        else -> ""
     }
+    // One flat list of tools: no headings, nothing inside anything else (docs/redesign-v2.md).
     val drawerItems = buildList {
-        add(DrawerItem("Home", Icons.Filled.Home, Service.Home, route == ROUTE_HOME) { goTo(ROUTE_HOME) })
-        add(DrawerItem("Hall Monitor", Icons.Filled.Visibility, Service.Watching, route == ROUTE_WATCHING && watchingSection != "tracearr", section = "Family") { goToTab(ROUTE_WATCHING, "hall") })
-        add(DrawerItem("Tracearr", Icons.Filled.Insights, Service.Watching, route == ROUTE_WATCHING && watchingSection == "tracearr") { goToTab(ROUTE_WATCHING, "tracearr") })
+        add(DrawerItem("Hall Monitor", Icons.Filled.Visibility, Service.Watching, route == ROUTE_WATCHING) { goTo(ROUTE_WATCHING) })
+        add(DrawerItem("Tracearr", Icons.Filled.Insights, Service.Watching, route == ROUTE_TRACEARR) { goTo(ROUTE_TRACEARR) })
         if (smartLists) {
-            add(DrawerItem("Hall Pass", Icons.Filled.Timer, Service.HallPass, route == ROUTE_LIBRARY && librarySection == "hallpass") { goToTab(ROUTE_LIBRARY, "hallpass") })
-            add(DrawerItem("Smart Lists", Icons.Filled.VideoLibrary, Service.SmartLists, route == ROUTE_LIBRARY && librarySection == "lists", section = "Library") { goToTab(ROUTE_LIBRARY, "lists") })
-            add(DrawerItem("Label Maker", Icons.Filled.Sell, Service.LabelMaker, route == ROUTE_LIBRARY && librarySection == "labelmaker") { goToTab(ROUTE_LIBRARY, "labelmaker") })
-            add(DrawerItem("Libraries", Icons.Filled.Folder, Service.SmartLists, route == ROUTE_LIBRARY && librarySection == "libraries") { goToTab(ROUTE_LIBRARY, "libraries") })
+            add(DrawerItem("Smart Lists", Icons.Filled.VideoLibrary, Service.Watching, route == ROUTE_SMARTLISTS) { goTo(ROUTE_SMARTLISTS) })
+            add(DrawerItem("Label Maker", Icons.Filled.Sell, Service.Watching, route == ROUTE_LABELMAKER) { goTo(ROUTE_LABELMAKER) })
+            add(DrawerItem("Hall Pass", Icons.Filled.Timer, Service.Watching, route == ROUTE_HALLPASS) { goTo(ROUTE_HALLPASS) })
         }
-        if (adminCards) {
-            add(DrawerItem("Sessions", Icons.Filled.PlayCircle, Service.Server, route == ROUTE_SERVER && serverSection == "live", section = "Server") { goToTab(ROUTE_SERVER, "live") })
-            add(DrawerItem("Tasks", Icons.Filled.Schedule, Service.Server, route == ROUTE_SERVER && serverSection == "tasks") { goToTab(ROUTE_SERVER, "tasks") })
-            add(DrawerItem("Activity log", Icons.Filled.History, Service.Server, route == ROUTE_SERVER && serverSection == "activity") { goToTab(ROUTE_SERVER, "activity") })
-            add(DrawerItem("Devices", Icons.Filled.Devices, Service.Server, route == ROUTE_SERVER && serverSection == "devices") { goToTab(ROUTE_SERVER, "devices") })
-            add(DrawerItem("Plugins", Icons.Filled.Extension, Service.Server, route == ROUTE_SERVER && serverSection == "plugins") { goToTab(ROUTE_SERVER, "plugins") })
-        }
-        add(DrawerItem("Notifications", Icons.Filled.Notifications, Service.Home, route?.startsWith("notifications") == true, section = "App") { nav.navigate("notifications") })
-        if (smartLists) add(DrawerItem("Backups", Icons.Filled.Backup, Service.SmartLists, route == "backups") { nav.navigate("backups") })
+        if (adminCards) add(DrawerItem("Plugins", Icons.Filled.Extension, Service.Watching, route == ROUTE_PLUGINS) { goTo(ROUTE_PLUGINS) })
     }
-    SectionTheme(service) {
+    SectionTheme(Service.Watching) {
     AppShell(
         title = title,
-        showTopBar = showBar,
-        showBottomBar = showBar || route == ROUTE_SETTINGS,
-        tabs = tabs,
-        selectedRoute = route,
-        onTab = goTo,
+        showTopBar = route in TOOL_ROUTES,
         drawerItems = drawerItems,
         userLine = session.userName,
         onSettings = { goTo(ROUTE_SETTINGS) },
@@ -297,86 +256,45 @@ private fun SignedIn(container: AppContainer, session: Session) {
         panel = { close ->
             LivePanel(
                 watchVm,
+                rightNowVm,
                 if (smartLists) labelMakerVm else null,
                 if (smartLists) hallPassVm else null,
-                onOpen = { group, tab -> goToTab(if (group == "library") ROUTE_LIBRARY else ROUTE_WATCHING, tab) },
+                onOpen = goToLink,
                 close = close,
             )
         },
     ) { padding ->
+        // The screens inside a tool leave their own title out: the top bar already names the tool.
+        val tool: @Composable (@Composable () -> Unit) -> Unit = { content ->
+            androidx.compose.runtime.CompositionLocalProvider(LocalInTabbedGroup provides true) { content() }
+        }
         NavHost(
             navController = nav,
-            startDestination = ROUTE_HOME,
+            startDestination = ROUTE_WATCHING,
             modifier = Modifier.padding(padding).consumeWindowInsets(padding),
         ) {
-            composable(ROUTE_HOME) {
-                HomeScreen(
-                    vm = watchVm,
-                    admin = if (adminCards) AdminHome(listsVm, adminVm, container.smartListsProblem, onOpenLists = { goToTab(ROUTE_LIBRARY, "lists") }, onOpenServer = { goToTab(ROUTE_SERVER, "live") }, onOpenPlugins = { goToTab(ROUTE_SERVER, "plugins") }) else null,
-                    layout = homeLayout,
-                    onCustomise = { nav.navigate("customise-home") },
-                    onOpenWatching = { goToTab(ROUTE_WATCHING, "hall") },
-                    labelMaker = if (smartLists) labelMakerVm else null,
-                    onOpenLabelMaker = { goToTab(ROUTE_LIBRARY, "labelmaker") },
-                    onOpenSettings = { goTo(ROUTE_SETTINGS) },
-                )
-            }
-            composable("customise-home") {
-                CustomiseHomeScreen(container, administrator = adminCards, onBack = { nav.popBackStack() })
-            }
-            composable(ROUTE_WATCHING) {
-                GroupTabs(
-                    tabs = buildList {
-                        add(SubTab("hall", "Users") { HallMonitorScreen(watchVm) })
-                        add(SubTab("tracearr", "Tracearr") { TracearrTab(tracearrVm, container) })
-                    },
-                    selectedKey = watchingSection,
-                    onSelect = { watchingSection = it },
-                )
-            }
-            composable(ROUTE_LIBRARY) {
+            composable(ROUTE_WATCHING) { tool { HallMonitorScreen(watchVm) } }
+            composable(ROUTE_TRACEARR) { tool { TracearrTab(tracearrVm, container) } }
+            composable(ROUTE_SMARTLISTS) {
                 if (!smartLists) {
                     NotForRegularAccounts()
                 } else {
-                    GroupTabs(
-                        tabs = buildList {
-                            add(
-                                SubTab("lists", "Smart Lists") {
-                                    SmartListsTab(container) {
-                                        ListsScreen(
-                                            vm = listsVm,
-                                            container = container,
-                                            onNew = { nav.navigate("editor/new") },
-                                            onEdit = { id -> nav.navigate("editor/$id") },
-                                            onDuplicate = { id -> nav.navigate("editor/copy-$id") },
-                                        )
-                                    }
-                                },
+                    tool {
+                        SmartListsTab(container) {
+                            ListsScreen(
+                                vm = listsVm,
+                                container = container,
+                                onNew = { nav.navigate("editor/new") },
+                                onEdit = { id -> nav.navigate("editor/$id") },
+                                onDuplicate = { id -> nav.navigate("editor/copy-$id") },
                             )
-                            add(SubTab("libraries", "Libraries") { LibrariesScreen(toolsVm) })
-                            add(SubTab("hallpass", "Hall Pass") { HallPassTab(hallPassVm) })
-                            add(SubTab("labelmaker", "Label Maker") { LabelMakerTab(labelMakerVm) })
-                            if (BuildConfig.DEBUG) add(SubTab("tags", "Tags") { ComingSoon(Icons.Filled.Sell, "Bulk tag editing", "Edit tags for many items at once, including music.") })
-                        },
-                        selectedKey = librarySection,
-                        onSelect = { librarySection = it },
-                    )
+                        }
+                    }
                 }
             }
-            composable(ROUTE_SERVER) {
-                GroupTabs(
-                    tabs = buildList {
-                        add(SubTab("live", "Sessions") { LiveScreen(toolsVm) })
-                        add(SubTab("tasks", "Tasks") { TasksScreen(toolsVm) })
-                        add(SubTab("activity", "Activity log") { ActivityScreen(toolsVm) })
-                        add(SubTab("devices", "Devices") { DevicesScreen(toolsVm, thisDeviceId = container.deviceId()) })
-                        add(SubTab("plugins", "Plugins") { PluginManagerTab(pluginVm, adminVm) })
-                    },
-                    selectedKey = serverSection,
-                    onSelect = { serverSection = it },
-                    header = { ServerHeader(adminVm, toolsVm) },
-                )
-            }
+            composable(ROUTE_LABELMAKER) { if (smartLists) tool { LabelMakerTab(labelMakerVm) } else NotForRegularAccounts() }
+            composable(ROUTE_HALLPASS) { if (smartLists) tool { HallPassTab(hallPassVm) } else NotForRegularAccounts() }
+            composable(ROUTE_PLUGINS) { tool { PluginManagerTab(pluginVm, adminVm) } }
             composable("editor/{id}") { backEntry ->
                 val raw = backEntry.arguments?.getString("id").orEmpty()
                 // "copy-<id>" starts a new list from an existing one; "new" starts from a template; anything else edits that list.

@@ -113,10 +113,12 @@ val LocalDark = compositionLocalOf { false }
 /** The colour each service currently has (its default, or the one picked in Settings). */
 val LocalServiceColors = compositionLocalOf<Map<Service, PluginHue>> { emptyMap() }
 
+/** v2: the whole app has one accent colour (docs/redesign-v2.md rule 7). The [Service] argument is kept until the old per-service code is removed. */
+val APP_HUE = PluginHue.Violet
+
 @Composable
 fun serviceRoles(service: Service): AccentRoles {
-    val hue = LocalServiceColors.current[service] ?: service.default
-    return Palette.roles(hue, LocalDark.current)
+    return Palette.roles(APP_HUE, LocalDark.current)
 }
 
 /** Draws [content] in [service]'s colour: every Material control inside takes it as its primary colour. */
@@ -124,7 +126,7 @@ fun serviceRoles(service: Service): AccentRoles {
 fun SectionTheme(service: Service, content: @Composable () -> Unit) {
     val dark = LocalDark.current
     val roles = serviceRoles(service)
-    val darkAccent = Palette.roles(LocalServiceColors.current[service] ?: service.default, true).accent
+    val darkAccent = Palette.roles(APP_HUE, true).accent
     CompositionLocalProvider(LocalAccentOnDark provides darkAccent) {
         MaterialTheme(colorScheme = Palette.scheme(roles, dark), typography = MaterialTheme.typography, shapes = MaterialTheme.shapes, content = content)
     }

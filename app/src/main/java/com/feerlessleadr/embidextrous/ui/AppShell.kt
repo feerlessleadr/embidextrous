@@ -70,12 +70,8 @@ import kotlinx.coroutines.launch
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
-/** One tab of the floating bottom bar; its colour is its service's colour. */
-class NavTab(val route: String, val label: String, val icon: ImageVector, val service: Service)
-
 /** One row of the left flyout. */
-/** [section] is a small heading drawn above this row when it starts a new group. */
-class DrawerItem(val label: String, val icon: ImageVector, val service: Service, val selected: Boolean, val section: String? = null, val onClick: () -> Unit)
+class DrawerItem(val label: String, val icon: ImageVector, val service: Service, val selected: Boolean, val onClick: () -> Unit)
 
 /**
  * The app's frame: a top bar (menu and live-panel buttons), a floating pill bar at the bottom, a navigation flyout on the left and a live panel on the right.
@@ -88,10 +84,6 @@ class DrawerItem(val label: String, val icon: ImageVector, val service: Service,
 fun AppShell(
     title: String,
     showTopBar: Boolean,
-    showBottomBar: Boolean,
-    tabs: List<NavTab>,
-    selectedRoute: String?,
-    onTab: (String) -> Unit,
     drawerItems: List<DrawerItem>,
     userLine: String,
     onSettings: () -> Unit,
@@ -102,7 +94,7 @@ fun AppShell(
     val scope = rememberCoroutineScope()
     var position by remember { mutableFloatStateOf(0f) }
     var running by remember { mutableStateOf<Job?>(null) }
-    val chrome = showTopBar || showBottomBar
+    val chrome = showTopBar
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val density = LocalDensity.current
         val widthPx = with(density) { maxWidth.toPx() }
@@ -187,9 +179,6 @@ fun AppShell(
                         TopBar(title, onMenu = { openLeft() }, onPanel = { openRight() })
                     }
                 },
-                bottomBar = {
-                    if (showBottomBar) FloatingNav(tabs, selectedRoute, onTab)
-                },
                 content = content,
             )
 
@@ -251,42 +240,6 @@ private fun TopBar(title: String, onMenu: () -> Unit, onPanel: () -> Unit) {
     }
 }
 
-/** The floating pill bar: the selected tab shows its name on a soft tint of its own service colour. */
-@Composable
-private fun FloatingNav(tabs: List<NavTab>, selectedRoute: String?, onTab: (String) -> Unit) {
-    Box(Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 16.dp, vertical = 10.dp), contentAlignment = Alignment.Center) {
-        Surface(
-            shape = RoundedCornerShape(30.dp),
-            color = MaterialTheme.colorScheme.surfaceContainer,
-            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-            shadowElevation = 6.dp,
-        ) {
-            Row(Modifier.padding(6.dp), horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
-                tabs.forEach { tab ->
-                    val selected = tab.route == selectedRoute
-                    val roles = serviceRoles(tab.service)
-                    Row(
-                        Modifier
-                            .height(44.dp)
-                            .clip(RoundedCornerShape(24.dp))
-                            .background(if (selected) roles.container else Color.Transparent)
-                            .clickable { onTab(tab.route) }
-                            .padding(horizontal = if (selected) 16.dp else 14.dp)
-                            .semantics { contentDescription = tab.label },
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        Icon(tab.icon, contentDescription = null, tint = if (selected) roles.onContainer else MaterialTheme.colorScheme.onSurfaceVariant)
-                        if (selected) {
-                            Text(tab.label, color = roles.onContainer, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold, maxLines = 1)
-                        }
-                    }
-                }
-            }
-        }
-    }
-}
-
 @Composable
 private fun LeftFlyout(items: List<DrawerItem>, userLine: String, onSettings: () -> Unit, settingsSelected: Boolean, onClose: () -> Unit) {
     Surface(
@@ -304,20 +257,11 @@ private fun LeftFlyout(items: List<DrawerItem>, userLine: String, onSettings: ()
             )
             Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 12.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 items.forEach { item ->
-                    if (item.section != null) {
-                        Text(
-                            item.section.uppercase(),
-                            Modifier.padding(start = 16.dp, top = 14.dp, bottom = 2.dp),
-                            style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            fontWeight = FontWeight.Bold,
-                        )
-                    }
                     DrawerRow(item.label, item.icon, item.service, item.selected) { onClose(); item.onClick() }
                 }
             }
             Column(Modifier.padding(horizontal = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                DrawerRow("Settings", Icons.Filled.Settings, Service.Home, settingsSelected, onSettings)
+                DrawerRow("Settings", Icons.Filled.Settings, Service.Watching, settingsSelected, onSettings)
                 Surface(
                     shape = RoundedCornerShape(16.dp),
                     color = MaterialTheme.colorScheme.surfaceContainerHigh,
@@ -343,9 +287,7 @@ private fun DrawerRow(label: String, icon: ImageVector, service: Service, select
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(14.dp),
     ) {
-        Box(Modifier.size(36.dp).clip(CircleShape).background(roles.accent), contentAlignment = Alignment.Center) {
-            Icon(icon, contentDescription = null, tint = roles.onAccent, modifier = Modifier.size(20.dp))
-        }
+        Icon(icon, contentDescription = null, tint = if (selected) roles.onContainer else MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(24.dp))
         Text(
             label,
             Modifier.weight(1f),

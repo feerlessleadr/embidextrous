@@ -2,12 +2,12 @@ package com.feerlessleadr.embidextrous.data
 
 /**
  * How a phone uses the app. Chosen once on that phone (and changeable in Settings), not taken from the Emby account: two people
- * can share one account and still want different things. It decides which tabs and Home cards show; it does not lock anything.
+ * can share one account and still want different things. It decides which tools show; it does not lock anything.
  */
 enum class AppProfile(val label: String, val summary: String) {
-    Parent("Parent", "Just the kids' watch time: who is watching, time left, extra time, time-outs and Bedtime."),
-    Administrator("Administrator", "Everything: watch-time limits, smart lists, backups and the server's state."),
-    Custom("Custom", "Pick the tabs yourself."),
+    Parent("Parent", "Just Hall Monitor and Tracearr: who is watching, time left, extra time, time-outs and Bedtime."),
+    Administrator("Administrator", "Every tool: Hall Monitor, Tracearr, Smart Lists, Label Maker, Hall Pass and Plugins."),
+    Custom("Custom", "Choose which tools show."),
     ;
 
     companion object {

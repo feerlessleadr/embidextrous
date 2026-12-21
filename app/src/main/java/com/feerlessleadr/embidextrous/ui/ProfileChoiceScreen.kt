@@ -67,7 +67,7 @@ fun ProfileChoiceScreen(onChosen: (AppProfile, Boolean) -> Unit) {
                 modifier = Modifier.padding(top = 8.dp),
             )
             Text(
-                "This decides which tabs and Home cards this phone shows. You can change it any time in Settings. It does not lock anything.",
+                "This decides which tools this phone shows. You can change it any time in Settings. It does not lock anything.",
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -100,7 +100,7 @@ fun ProfileChoiceScreen(onChosen: (AppProfile, Boolean) -> Unit) {
             ) {
                 if (custom) {
                     Row(Modifier.fillMaxWidth().padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Text("Show the Smart Lists tab", style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onBackground, modifier = Modifier.weight(1f))
+                        Text("Show the library tools", style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onBackground, modifier = Modifier.weight(1f))
                         Switch(
                             checked = smartLists,
                             onCheckedChange = { smartLists = it },

@@ -9,6 +9,7 @@ import com.feerlessleadr.embidextrous.data.Catalog
 import com.feerlessleadr.embidextrous.data.EmbyUser
 import com.feerlessleadr.embidextrous.data.ImageInfo
 import com.feerlessleadr.embidextrous.data.ListDefaults
+import com.feerlessleadr.embidextrous.data.IMAGE_TYPE_LABELS
 import com.feerlessleadr.embidextrous.data.ListDraft
 import com.feerlessleadr.embidextrous.data.Preview
 import com.feerlessleadr.embidextrous.data.Safety
@@ -44,6 +45,8 @@ data class EditorUiState(
     val previews: Map<String, Bitmap> = emptyMap(),
     val imageBusy: Boolean = false,
     val imageMessage: String? = null,
+    /** Pictures chosen for a list that is not saved yet: uploaded right after the list is created, in the same Save. */
+    val pendingImages: Map<String, PendingImage> = emptyMap(),
     /** The draft as it was when editing began, to tell whether anything changed. */
     val baseline: JsonObject? = null,
     /** The colour this list is marked with in the overview (kept on this phone), and what it was at the start. */
@@ -56,11 +59,18 @@ data class EditorUiState(
     val dirty: Boolean get() = draft != null && baseline != null && (draft.toJson() != baseline || listColor != baselineColor)
 }
 
+/** A picture picked before its list exists: kept on the phone until the list has been created. */
+class PendingImage(val fileName: String, val mimeType: String, val bytes: ByteArray, val preview: Bitmap?)
+
 data class PreviewUiState(val loading: Boolean = true, val result: Preview? = null, val error: String? = null)
 
 /** Creates a new list (when [listId] is null) or edits an existing one. */
 class EditorViewModel(private val container: AppContainer, private val listId: String?, private val copyOf: String? = null) : ViewModel() {
     private val _state = MutableStateFlow(EditorUiState(choosingTemplate = listId == null && copyOf == null))
+
+    /** The id of a list this editor created, when some pictures did not upload and the editor stays open on the saved list. */
+    private var createdId: String? = null
+    private val targetId: String? get() = listId ?: createdId
     val state: StateFlow<EditorUiState> = _state.asStateFlow()
 
     init {
@@ -177,6 +187,28 @@ class EditorViewModel(private val container: AppContainer, private val listId: S
             try {
                 val json = draft.toJson()
                 val saved = if (draft.isNew) api.create(json) else api.update(listId.orEmpty(), json)
+                // Pictures chosen before the first save go up right after the list exists, so it is one step for the person (as in the plugin's web form).
+                if (draft.isNew && s.pendingImages.isNotEmpty() && saved.id.isNotBlank()) {
+                    val failed = ArrayList<String>()
+                    for ((type, picture) in s.pendingImages) {
+                        try {
+                            api.uploadImage(saved.id, type, picture.fileName, picture.mimeType, picture.bytes)
+                        } catch (e: ApiException) {
+                            if (e.isUnauthorized) { container.signOut(); return@launch }
+                            failed.add(IMAGE_TYPE_LABELS.firstOrNull { it.first == type }?.second ?: type)
+                        }
+                    }
+                    if (failed.isNotEmpty()) {
+                        // The list exists now, so the editor carries on as an edit of it; saving again must not create a second one.
+                        saved.id.let { id -> container.settings.setListColor(id, s.listColor) }
+                        createdId = saved.id
+                        val now = ListDraft.from(saved)
+                        _state.update { it.copy(saving = false, draft = now, baseline = now.toJson(), pendingImages = emptyMap(), saveError = "The list is saved, but these pictures did not upload: ${failed.joinToString(", ")}. Choose them again under Images.") }
+                        loadImages()
+                        container.notifyListsChanged()
+                        return@launch
+                    }
+                }
                 // The colour mark lives on this phone, keyed by the list's id.
                 saved.id.ifBlank { listId.orEmpty() }.takeIf { it.isNotBlank() }?.let { container.settings.setListColor(it, s.listColor) }
                 container.notifyListsChanged()
@@ -195,7 +227,7 @@ class EditorViewModel(private val container: AppContainer, private val listId: S
     // ----- custom images (existing lists only: they are stored per list id) ------------------------------------
 
     private fun loadImages() {
-        val id = listId ?: return
+        val id = targetId ?: return
         viewModelScope.launch {
             val api = container.api() ?: return@launch
             try {
@@ -214,7 +246,13 @@ class EditorViewModel(private val container: AppContainer, private val listId: S
     }
 
     fun uploadImage(imageType: String, fileName: String, mimeType: String, bytes: ByteArray) {
-        val id = listId ?: return
+        val id = targetId
+        if (id == null) {
+            // A new list has no id yet: keep the picture and upload it when the list is saved.
+            val preview = runCatching { Safety.decodeBounded(bytes, 600) }.getOrNull()
+            _state.update { it.copy(pendingImages = it.pendingImages + (imageType to PendingImage(fileName, mimeType, bytes, preview)), imageMessage = null) }
+            return
+        }
         viewModelScope.launch {
             val api = container.api() ?: return@launch
             _state.update { it.copy(imageBusy = true, imageMessage = null) }
@@ -232,7 +270,11 @@ class EditorViewModel(private val container: AppContainer, private val listId: S
     }
 
     fun deleteImage(imageType: String) {
-        val id = listId ?: return
+        val id = targetId
+        if (id == null) {
+            _state.update { it.copy(pendingImages = it.pendingImages - imageType) }
+            return
+        }
         viewModelScope.launch {
             val api = container.api() ?: return@launch
             _state.update { it.copy(imageBusy = true, imageMessage = null) }

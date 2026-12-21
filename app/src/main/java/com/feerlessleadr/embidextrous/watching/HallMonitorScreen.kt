@@ -162,7 +162,8 @@ private fun HallMonitorContent(vm: HallMonitorViewModel) {
                                 val timedOutCards = HomeModel.timedOut(state.cards, instant)
                                 if (bedtimeUsers.isNotEmpty() || timedOutCards.isNotEmpty()) {
                                     item(key = "everyone") {
-                                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                                            Text("Everyone", Modifier.weight(1f), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                                             if (bedtimeUsers.isNotEmpty()) androidx.compose.material3.OutlinedButton(onClick = { dialog = WatchDialog.Bedtime }) { Text("Bedtime\u2026") }
                                             if (timedOutCards.isNotEmpty()) androidx.compose.material3.OutlinedButton(onClick = { dialog = WatchDialog.EndTimeOuts }) { Text("End all time-outs") }
                                         }
@@ -376,7 +377,6 @@ private fun UserCardView(
                             if (suspendedEnd != null) DropdownMenuItem(text = { Text("Turn limit back on") }, onClick = { menuOpen = false; onResumeLimits() })
                             else DropdownMenuItem(text = { Text("Turn off limit for today") }, onClick = { menuOpen = false; onSuspend() })
                         }
-                        if (card.playing) DropdownMenuItem(text = { Text("Stop stream…") }, onClick = { menuOpen = false; onStop() })
                     }
                 }
             }
@@ -458,6 +458,10 @@ private fun UserCardView(
                         else -> Unit
                     }
                 }
+            }
+            // Stopping a stream is the action you reach for when something is playing that should not be, so it is a button, not a menu item.
+            if (card.playing) {
+                OutlinedButton(onClick = onStop, modifier = Modifier.fillMaxWidth()) { Text("Stop stream") }
             }
             if (timeoutEnd != null) {
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {

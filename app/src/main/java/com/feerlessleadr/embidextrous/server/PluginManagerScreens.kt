@@ -21,6 +21,9 @@ import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.Extension
 import androidx.compose.material.icons.filled.History
+import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Settings
@@ -174,7 +177,16 @@ private fun ManagerMain(vm: PluginManagerViewModel, adminVm: AdminHomeViewModel,
     val updatable = state.plugins.filter { it.status.hasUpdate }
     PullToRefreshBox(isRefreshing = false, onRefresh = vm::load, modifier = Modifier.fillMaxSize()) {
         LazyColumn(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(12.dp), contentPadding = PaddingValues(12.dp)) {
-            if (status?.restartPending == true) {
+            // v2: the restart banner waits until nothing is left to update; until then a quiet line, so a plugin skipped on purpose never blocks a restart.
+            if (status?.restartPending == true && status.updatesReady > 0) {
+                item {
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        Text("Restart Emby after updating the rest.", Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        if (status.canSelfRestart && !state.restarting) TextButton(onClick = { asking = "restart" }) { Text("Restart anyway") }
+                    }
+                }
+            }
+            if (status?.restartPending == true && status.updatesReady == 0) {
                 item {
                     HairlineCard(Modifier.fillMaxWidth()) {
                         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -222,6 +234,15 @@ private fun ManagerMain(vm: PluginManagerViewModel, adminVm: AdminHomeViewModel,
                                 else if (n > 0) Pill("$n update${if (n == 1) "" else "s"}", warn)
                                 else if (status.counts.total > 0) Pill("All current", ok)
                             }
+                            var menu by remember { mutableStateOf(false) }
+                            Box {
+                                IconButton(onClick = { menu = true }) { Icon(Icons.Default.MoreVert, contentDescription = "More") }
+                                DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                                    DropdownMenuItem(text = { Text("History") }, onClick = { menu = false; vm.loadHistory(); onOpen(ManagerPage.History) })
+                                    DropdownMenuItem(text = { Text("Manager settings") }, onClick = { menu = false; vm.loadSettings(); onOpen(ManagerPage.Settings) })
+                                    if ((status?.counts?.total ?: 0) > 0) DropdownMenuItem(text = { Text("Reinstall all plugins") }, onClick = { menu = false; asking = "all" })
+                                }
+                            }
                         }
                         val run = status?.run
                         if (run != null && run.isRunning) {
@@ -229,11 +250,8 @@ private fun ManagerMain(vm: PluginManagerViewModel, adminVm: AdminHomeViewModel,
                             Text("${run.done} of ${run.total}" + (run.current?.let { " · $it" } ?: ""), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         } else {
                             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                                OutlinedButton(onClick = { vm.run(GhRunMode.Check, "Checking for updates") }, modifier = Modifier.weight(1f)) { Text("Check") }
-                                Button(onClick = { asking = "available" }, enabled = (status?.updatesReady ?: 0) > 0, modifier = Modifier.weight(1f)) { Text("Update ${status?.updatesReady ?: 0}") }
-                            }
-                            if ((status?.counts?.total ?: 0) > 0) {
-                                TextButton(onClick = { asking = "all" }) { Text("Update everything, even what is current") }
+                                OutlinedButton(onClick = { vm.run(GhRunMode.Check, "Checking for updates") }, modifier = Modifier.weight(1f)) { Text("Check for updates") }
+                                Button(onClick = { asking = "available" }, enabled = (status?.updatesReady ?: 0) > 0, modifier = Modifier.weight(1f)) { Text(((status?.updatesReady ?: 0).let { if (it == 1) "Update 1 plugin" else "Update $it plugins" })) }
                             }
                         }
                     }
@@ -249,16 +267,6 @@ private fun ManagerMain(vm: PluginManagerViewModel, adminVm: AdminHomeViewModel,
                         Icon(Icons.Default.Add, contentDescription = null)
                         Text("  Add a plugin")
                     }
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                        OutlinedButton(onClick = { vm.loadHistory(); onOpen(ManagerPage.History) }, modifier = Modifier.weight(1f)) {
-                            Icon(Icons.Default.History, contentDescription = null, modifier = Modifier.size(18.dp))
-                            Text("  History")
-                        }
-                        OutlinedButton(onClick = { vm.loadSettings(); onOpen(ManagerPage.Settings) }, modifier = Modifier.weight(1f)) {
-                            Icon(Icons.Default.Settings, contentDescription = null, modifier = Modifier.size(18.dp))
-                            Text("  Settings")
-                        }
-                    }
                 }
             }
             item { PluginsCard(adminVm) }
@@ -273,9 +281,9 @@ private fun ManagerMain(vm: PluginManagerViewModel, adminVm: AdminHomeViewModel,
             onConfirm = { asking = null; vm.run(GhRunMode.Available, "Updating ${updatable.size} plugin${if (updatable.size == 1) "" else "s"}") },
         )
         "all" -> ConfirmDialog(
-            title = "Update everything?",
-            message = "This installs the newest release of every GitHub plugin, including those with auto-update switched off. Each current file is backed up first. Emby needs a restart afterwards.",
-            confirm = "Update everything",
+            title = "Reinstall all plugins?",
+            message = "This installs the newest release of every GitHub plugin again, even those that are current and those with auto-update switched off. Each current file is backed up first. Emby needs a restart afterwards.",
+            confirm = "Reinstall all",
             onDismiss = { asking = null },
             onConfirm = { asking = null; vm.run(GhRunMode.All, "Updating everything") },
         )
@@ -357,7 +365,7 @@ private fun PluginDetailScreen(plugin: GhPlugin, vm: PluginManagerViewModel, man
                         Text(plugin.url, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         if (plugin.status == GhStatus.Failed && !plugin.lastError.isNullOrBlank()) Text(plugin.lastError, style = MaterialTheme.typography.bodyMedium, color = warn)
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                            OutlinedButton(onClick = { vm.checkOne(plugin) }, modifier = Modifier.weight(1f)) { Text("Check") }
+                            OutlinedButton(onClick = { vm.checkOne(plugin) }, modifier = Modifier.weight(1f)) { Text("Check for updates") }
                             Button(
                                 onClick = { asking = "update" },
                                 enabled = plugin.status.hasUpdate || plugin.status == GhStatus.Failed,

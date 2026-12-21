@@ -582,16 +582,14 @@ private fun EditorForm(vm: EditorViewModel, state: EditorUiState, draft: ListDra
             }
         }
 
-        if (!draft.isNew) {
-            CollapsibleSection(
-                title = "Images",
-                summary = if (state.images.isEmpty()) "None" else "${state.images.size} custom image(s)",
-                startOpen = state.images.isNotEmpty(),
-            ) {
-                ImagesSection(state, vm)
-            }
-        } else {
-            Text("Save the list first, then edit it to add your own images.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        // Every option is there from the start, new list or not: pictures chosen now are uploaded in the same Save.
+        val pictureCount = state.images.size + state.pendingImages.size
+        CollapsibleSection(
+            title = "Images",
+            summary = if (pictureCount == 0) "None" else "$pictureCount custom image(s)",
+            startOpen = pictureCount > 0,
+        ) {
+            ImagesSection(state, vm)
         }
 
         Box(Modifier.size(48.dp))

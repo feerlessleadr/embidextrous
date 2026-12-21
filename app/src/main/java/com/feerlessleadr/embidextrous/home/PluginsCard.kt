@@ -74,18 +74,6 @@ private fun AdminCard(title: String, icon: ImageVector, onClick: (() -> Unit)? =
 }
 
 /** A number with a caption and a small icon, in a soft rounded tile. Tiles sit side by side in a row. */
-@Composable
-private fun StatTile(icon: ImageVector, value: String, label: String, modifier: Modifier = Modifier, tint: Color = MaterialTheme.colorScheme.primary) {
-    Column(
-        modifier.clip(RoundedCornerShape(18.dp)).background(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.06f)).padding(12.dp),
-        verticalArrangement = Arrangement.spacedBy(2.dp),
-    ) {
-        Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(20.dp))
-        Text(value, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
-        Text(label, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
-    }
-}
-
 /** One line: a small coloured icon, a title and, under it, an optional explanation. */
 @Composable
 private fun StatusRow(icon: ImageVector, tint: Color, title: String, subtitle: String? = null, trailing: @Composable () -> Unit = {}) {
@@ -103,133 +91,6 @@ private fun StatusRow(icon: ImageVector, tint: Color, title: String, subtitle: S
 private fun names(list: List<String>, max: Int = 3): String =
     if (list.size <= max) list.joinToString(", ") else list.take(max).joinToString(", ") + " and ${list.size - max} more"
 
-private fun ago(epochMs: Long, nowMs: Long): String =
-    if (nowMs - epochMs < 60_000L) "just now" else DateUtils.getRelativeTimeSpanString(epochMs, nowMs, DateUtils.MINUTE_IN_MILLIS).toString()
-
-/** How the smart lists are doing: counts, what is wrong, the first few lists, and Refresh all. */
-@Composable
-fun SmartListsCard(admin: AdminHome, nowMs: Long) {
-    val state by admin.lists.state.collectAsStateWithLifecycle()
-    val problem by admin.problem.collectAsStateWithLifecycle()
-    val warn = warnColor()
-    val ok = okColor()
-    val snapshot = AdminModel.lists(state.lists, state.status)
-    AdminCard("Smart Lists", Icons.AutoMirrored.Filled.PlaylistPlay, onClick = admin.onOpenLists) {
-        when {
-            problem != null -> StatusRow(Icons.Default.Warning, warn, "Smart Lists is not available", problem)
-            state.loading -> Text("Loading…", color = MaterialTheme.colorScheme.onSurfaceVariant)
-            state.error != null -> StatusRow(Icons.Default.Warning, warn, "Could not load the lists", state.error)
-            snapshot.total == 0 -> StatusRow(
-                Icons.AutoMirrored.Filled.PlaylistPlay, MaterialTheme.colorScheme.primary, "No smart lists yet",
-                "Open Smart Lists to make your first one.",
-            )
-            else -> {
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                    StatTile(Icons.AutoMirrored.Filled.PlaylistPlay, snapshot.total.toString(), if (snapshot.total == 1) "list" else "lists", Modifier.weight(1f))
-                    StatTile(Icons.Default.CheckCircle, snapshot.enabled.toString(), "switched on", Modifier.weight(1f), tint = ok)
-                    StatTile(Icons.Default.VideoLibrary, snapshot.totalItems.toString(), "items", Modifier.weight(1f))
-                }
-                when {
-                    snapshot.refreshing > 0 -> {
-                        StatusRow(Icons.Default.Sync, MaterialTheme.colorScheme.primary, if (snapshot.refreshing == 1) "Refreshing 1 list…" else "Refreshing ${snapshot.refreshing} lists…")
-                        LinearProgressIndicator(Modifier.fillMaxWidth())
-                    }
-                    snapshot.failed.isNotEmpty() -> StatusRow(Icons.Default.Warning, warn, "Last refresh failed", names(snapshot.failed))
-                    else -> StatusRow(
-                        Icons.Default.CheckCircle, ok, "Every refresh worked",
-                        snapshot.lastRefreshed?.let { "Last one " + ago(it.toEpochMilli(), nowMs) },
-                    )
-                }
-                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    for (row in snapshot.rows) ListPreviewRow(row, nowMs)
-                    if (snapshot.total > snapshot.rows.size) {
-                        Text(
-                            "and ${snapshot.total - snapshot.rows.size} more",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.padding(start = 4.dp),
-                        )
-                    }
-                }
-            }
-        }
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-            Button(
-                onClick = admin.lists::refreshAll,
-                enabled = problem == null && snapshot.total > 0 && snapshot.refreshing == 0,
-                modifier = Modifier.weight(1f),
-            ) { Text("Refresh all") }
-            OutlinedButton(onClick = admin.onOpenLists, modifier = Modifier.weight(1f)) { Text("Open lists") }
-        }
-    }
-}
-
-@Composable
-private fun ListPreviewRow(row: ListRow, nowMs: Long) {
-    val warn = warnColor()
-    val ok = okColor()
-    val (dot, detail) = when (row.state) {
-        ListState.Off -> MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f) to "Switched off"
-        ListState.Failed -> warn to "Last refresh failed"
-        ListState.Refreshing -> MaterialTheme.colorScheme.primary to "Refreshing…"
-        ListState.Ok -> ok to listOfNotNull(
-            row.itemCount?.let { "$it items" },
-            row.lastRefreshed?.let { "refreshed " + ago(it.toEpochMilli(), nowMs) },
-        ).joinToString(" · ").ifEmpty { "Not refreshed yet" }
-    }
-    Row(
-        Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.05f)).padding(horizontal = 12.dp, vertical = 10.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        Box(Modifier.size(10.dp).clip(CircleShape).background(dot))
-        Column(Modifier.weight(1f)) {
-            Text(row.name, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text(detail, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        }
-        if (row.state == ListState.Off) Pill("Off", MaterialTheme.colorScheme.onSurfaceVariant)
-    }
-}
-
-/** Emby itself: version, who is connected, scheduled tasks. Read only. */
-@Composable
-fun ServerCard(vm: AdminHomeViewModel, onOpen: (() -> Unit)? = null) {
-    val state by vm.state.collectAsStateWithLifecycle()
-    val snapshot = state.snapshot
-    val warn = warnColor()
-    val ok = okColor()
-    AdminCard("Server", Icons.Default.Dns, onClick = onOpen) {
-        val info = snapshot?.info
-        when {
-            snapshot == null -> Text(if (state.loading) "Loading…" else "Could not read the server's state.", color = MaterialTheme.colorScheme.onSurfaceVariant)
-            info == null -> StatusRow(Icons.Default.Warning, warn, "Could not read the server's state")
-            else -> {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("Emby ${info.version}", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
-                    if (info.name.isNotEmpty()) Text(info.name, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        if (info.updateAvailable) Pill("Update available", warn) else Pill("Up to date", ok)
-                        if (info.restartPending) Pill("Restart pending", warn)
-                    }
-                }
-            }
-        }
-        snapshot?.sessions?.let { s ->
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                StatTile(Icons.Default.Group, s.active.toString(), "connected", Modifier.weight(1f))
-                StatTile(Icons.Default.PlayArrow, s.playing.toString(), "playing", Modifier.weight(1f))
-                StatTile(Icons.Default.Sync, s.transcoding.toString(), "transcoding", Modifier.weight(1f))
-            }
-        }
-        snapshot?.tasks?.let { tasks ->
-            if (tasks.failed.isEmpty()) {
-                StatusRow(Icons.Default.Schedule, ok, "Scheduled tasks are fine", if (tasks.total > 0) "All ${tasks.total} ran as expected last time." else null)
-            } else {
-                StatusRow(Icons.Default.Warning, warn, "${tasks.failed.size} failed last time", names(tasks.failed.map { it.name }))
-            }
-        }
-    }
-}
 
 /** Installed plugins: the two this app works with, whether Emby's catalog has updates, and the full list on request. */
 @Composable
@@ -291,8 +152,8 @@ private fun GithubLine(github: com.feerlessleadr.embidextrous.data.GithubSummary
     when {
         github == null -> Unit
         gate is com.feerlessleadr.embidextrous.data.GhrpiGate.Ready && status != null -> when {
-            status.counts.failed > 0 -> StatusRow(Icons.Default.Warning, warn, "${status.counts.failed} GitHub plugin${if (status.counts.failed == 1) "" else "s"} failed to check", "Open the Server tab for the reason.")
-            status.updatesReady > 0 -> StatusRow(Icons.Default.SystemUpdate, warn, "${status.updatesReady} GitHub plugin update${if (status.updatesReady == 1) "" else "s"} ready", "Open the Server tab to update.")
+            status.counts.failed > 0 -> StatusRow(Icons.Default.Warning, warn, "${status.counts.failed} GitHub plugin${if (status.counts.failed == 1) "" else "s"} failed to check", "Open the Plugins screen for the reason.")
+            status.updatesReady > 0 -> StatusRow(Icons.Default.SystemUpdate, warn, "${status.updatesReady} GitHub plugin update${if (status.updatesReady == 1) "" else "s"} ready", "Open the Plugins screen to update.")
             status.counts.total == 0 -> StatusRow(Icons.Default.SystemUpdate, MaterialTheme.colorScheme.primary, "No GitHub plugins added yet")
             else -> StatusRow(Icons.Default.SystemUpdate, ok, "GitHub plugins are all current", "${status.counts.total} checked.")
         }

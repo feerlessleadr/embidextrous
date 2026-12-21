@@ -89,13 +89,7 @@ fun SettingsScreen(container: AppContainer, onBackups: () -> Unit, onNotificatio
     val density by container.settings.density.collectAsStateWithLifecycle()
     val session by container.session.collectAsStateWithLifecycle()
 
-    Scaffold(
-        topBar = {
-            TopAppBar(
-                title = { Text("Settings") },
-            )
-        },
-    ) { padding ->
+    Scaffold(containerColor = androidx.compose.ui.graphics.Color.Transparent) { padding ->
         Column(Modifier.padding(padding).fillMaxSize().verticalScroll(rememberScrollState()).padding(12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             SettingsCard("Account", Icons.Default.Person, MaterialTheme.colorScheme.primary) {
                 Text(session?.userName.orEmpty(), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
@@ -123,33 +117,6 @@ fun SettingsScreen(container: AppContainer, onBackups: () -> Unit, onNotificatio
                     ) {
                         RadioButton(selected = theme == mode, onClick = { container.settings.setThemeMode(mode) })
                         Text(mode.label, style = MaterialTheme.typography.bodyLarge)
-                    }
-                }
-                HorizontalDivider(color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.08f))
-                Text("Colour for each part of the app", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                Service.entries.forEach { service ->
-                    val chosen = serviceColors[service] ?: service.default
-                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text(service.label, Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
-                            if (serviceColors[service] != null) {
-                                TextButton(onClick = { container.settings.setServiceColor(service, null) }) { Text("Reset") }
-                            }
-                        }
-                        FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                            PluginHue.entries.forEach { hue ->
-                                val roles = Palette.roles(hue, LocalDark.current)
-                                Box(
-                                    Modifier
-                                        .size(34.dp)
-                                        .clip(CircleShape)
-                                        .background(roles.accent)
-                                        .border(if (hue == chosen) 3.dp else 0.dp, MaterialTheme.colorScheme.onSurface, CircleShape)
-                                        .clickable { container.settings.setServiceColor(service, hue) }
-                                        .semantics { contentDescription = "${service.label}: ${hue.label}" },
-                                )
-                            }
-                        }
                     }
                 }
             }
@@ -225,7 +192,7 @@ fun SwatchDot(swatch: Swatch, selected: Boolean, onClick: () -> Unit, size: andr
     }
 }
 
-/** How this phone uses the app: which tabs and Home cards it shows. Not a lock: it can be changed here at any time. */
+/** How this phone uses the app: which tools it shows. Not a lock: it can be changed here at any time. */
 @Composable
 private fun ProfileSection(container: AppContainer) {
     val profile by container.settings.profile.collectAsStateWithLifecycle()
@@ -242,8 +209,8 @@ private fun ProfileSection(container: AppContainer) {
         }
         if (profile == AppProfile.Custom) {
             SettingRow(
-                title = "Show the Smart Lists tab",
-                subtitle = "Needs an Emby administrator account.",
+                title = "Show the library tools",
+                subtitle = "Smart Lists, Label Maker, Hall Pass and Plugins. Needs an Emby administrator account.",
                 checked = customSmartLists,
                 onChange = container.settings::setCustomSmartLists,
             )

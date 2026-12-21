@@ -220,7 +220,7 @@ fun NotificationServiceScreen(container: AppContainer, service: NotifService, on
         pluginNote = try {
             val api = container.api()
             if (api == null || com.feerlessleadr.embidextrous.notifications.NotifCatalog.sendsAlerts(api.pluginInfo(service))) null
-            else "This version of ${service.title} cannot send alerts yet. Update the plugin from the Server tab, then come back."
+            else "This version of ${service.title} cannot send alerts yet. Update the plugin from the Plugins screen, then come back."
         } catch (e: com.feerlessleadr.embidextrous.data.ApiException) {
             if (e.status == 404) "${service.title} is not installed on this server, or it is too old to send alerts." else null
         }

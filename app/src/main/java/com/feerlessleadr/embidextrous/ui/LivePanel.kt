@@ -1,6 +1,7 @@
 package com.feerlessleadr.embidextrous.ui
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -8,45 +9,46 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalLifecycleOwner
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.repeatOnLifecycle
 import com.feerlessleadr.embidextrous.data.HpGate
-import com.feerlessleadr.embidextrous.data.INFINITY
+import com.feerlessleadr.embidextrous.data.LiveSession
 import com.feerlessleadr.embidextrous.data.LmGate
-import com.feerlessleadr.embidextrous.data.Service
-import com.feerlessleadr.embidextrous.data.SuspendText
-import com.feerlessleadr.embidextrous.data.UserCard
-import com.feerlessleadr.embidextrous.data.friendlyWhen
+import com.feerlessleadr.embidextrous.data.PlayMethod
 import com.feerlessleadr.embidextrous.data.usersNow
 import com.feerlessleadr.embidextrous.hallpass.HallPassViewModel
+import com.feerlessleadr.embidextrous.home.okColor
+import com.feerlessleadr.embidextrous.home.warnColor
 import com.feerlessleadr.embidextrous.labelmaker.LabelMakerViewModel
 import com.feerlessleadr.embidextrous.watching.HallMonitorViewModel
-import java.time.Instant
+import com.feerlessleadr.embidextrous.watching.Link
+import com.feerlessleadr.embidextrous.watching.Poster
 
 /**
- * The right-hand flyout, "Right now": what is happening or needs a quick action, whichever screen is open. It lists situations (who needs you, who is
- * watching, whose limit is off) and hides a section that has nothing to say. It never prints "not connected": a service that is not installed is left
- * out, and one that does not answer says so with a Retry. Opening a service's own screen is done by [onOpen] (group, tab), then [close] shuts the panel.
+ * The right-hand flyout, "Right now". It only shows; every action lives in the tool it belongs to (docs/redesign-v2.md).
+ * "Needs you": limited users who are out of time, and music work waiting for review; each row opens that tool.
+ * "Playing now": everyone playing on the server, from Emby's own session list; a card opens Hall Monitor, where Stop stream is.
  */
 @Composable
 fun LivePanel(
     watchVm: HallMonitorViewModel,
+    rightNowVm: RightNowViewModel,
     labelMakerVm: LabelMakerViewModel?,
     hallPassVm: HallPassViewModel?,
     onOpen: (group: String, tab: String) -> Unit,
@@ -56,129 +58,109 @@ fun LivePanel(
         watchVm.acquire()
         onDispose { watchVm.release() }
     }
+    val owner = LocalLifecycleOwner.current
+    LaunchedEffect(rightNowVm) { owner.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) { rightNowVm.keepFresh() } }
     val watch by watchVm.state.collectAsStateWithLifecycle()
+    val sessions by rightNowVm.sessions.collectAsStateWithLifecycle()
     val nowMs = System.currentTimeMillis()
-    val now = Instant.ofEpochMilli(nowMs)
     val users = usersNow(watch.cards, nowMs)
     val lm = labelMakerVm?.let { it.state.collectAsStateWithLifecycle().value }
     val hp = hallPassVm?.let { it.state.collectAsStateWithLifecycle().value }
     val open: (String, String) -> Unit = { group, tab -> close(); onOpen(group, tab) }
 
-    // What waits for a person in the music tools. Only a service that is installed and answered is mentioned.
+    // What waits for a person in the music tools. Only a tool that is installed and answered is mentioned.
     val lmStatus = lm?.takeIf { it.gate is LmGate.Ready }?.status
     val lmReview = lmStatus?.count("NeedsReview") ?: 0
     val lmFailed = lmStatus?.count("Failed") ?: 0
     val lmSilent = lm?.gate is LmGate.Unreachable
     val hpReview = hp?.takeIf { it.gate is HpGate.Ready }?.status?.count("Review") ?: 0
     val hpSilent = hp?.gate is HpGate.Unreachable
-    val needsYouElsewhere = lmReview > 0 || lmFailed > 0 || lmSilent || hpReview > 0 || hpSilent || (lmStatus?.musicBrainzTrouble == true)
+    val needsYou = users.usedUp.isNotEmpty() || lmReview > 0 || lmFailed > 0 || lmSilent || hpReview > 0 || hpSilent || (lmStatus?.musicBrainzTrouble == true)
+    val playing = sessions.orEmpty().filter { it.playing != null }
 
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        if (!watch.loaded) {
-            PanelSection("Hall Monitor", Service.Watching) {
-                Text(when (watch.link) { com.feerlessleadr.embidextrous.watching.Link.NEEDS_KEY -> "Needs the Hall Monitor key. Add it in Settings."; com.feerlessleadr.embidextrous.watching.Link.OFFLINE -> "Can't reach Hall Monitor."; com.feerlessleadr.embidextrous.watching.Link.KEY_REFUSED -> "Hall Monitor refused the key."; else -> "Looking…" }, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        if (!watch.loaded && watch.link != Link.CONNECTING) {
+            PanelSection("Hall Monitor") {
+                Text(
+                    when (watch.link) {
+                        Link.NEEDS_KEY -> "Needs the Hall Monitor key. Add it in Settings."
+                        Link.OFFLINE -> "Can't reach Hall Monitor."
+                        Link.KEY_REFUSED -> "Hall Monitor refused the key."
+                        else -> "Looking…"
+                    },
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
             }
         }
 
-        if (users.usedUp.isNotEmpty() || users.timedOut.isNotEmpty() || needsYouElsewhere) {
-            PanelSection("Needs you", Service.Watching) {
-                users.usedUp.forEach { card ->
-                    UserRow(card, "No time left") {
-                        FilledTonalButton(onClick = { watchVm.extend(card.status, 15) }, contentPadding = PaddingValues(horizontal = 12.dp)) { Text("+15") }
-                        if (card.status.supportsSuspend) {
-                            OutlinedButton(onClick = { watchVm.suspendLimits(card.status) }, contentPadding = PaddingValues(horizontal = 10.dp)) { Text("Limit off") }
-                        }
-                    }
-                }
-                users.timedOut.forEach { card ->
-                    val end = card.status.activeTimeOutEnd(now)
-                    UserRow(card, if (end != null) "Timed out until ${friendlyWhen(end, now)}" else "Timed out") {
-                        OutlinedButton(onClick = { watchVm.clearTimeOut(card.status) }, contentPadding = PaddingValues(horizontal = 10.dp)) { Text("End") }
-                    }
-                }
-                if (lmReview > 0) NeedRow("Label Maker", "$lmReview ${if (lmReview == 1) "album" else "albums"} to review", Service.LabelMaker) { open("library", "labelmaker") }
-                if (lmFailed > 0) NeedRow("Label Maker", "$lmFailed ${if (lmFailed == 1) "album" else "albums"} failed", Service.LabelMaker) { open("library", "labelmaker") }
-                if (lmStatus?.musicBrainzTrouble == true) NeedRow("Label Maker", "MusicBrainz is having trouble", Service.LabelMaker) { open("library", "labelmaker") }
+        if (needsYou) {
+            PanelSection("Needs you") {
+                users.usedUp.forEach { card -> NeedRow(card.status.username, "Out of time today") { open("watching", "hall") } }
+                if (lmReview > 0) NeedRow("Label Maker", "$lmReview ${if (lmReview == 1) "album" else "albums"} to review") { open("library", "labelmaker") }
+                if (lmFailed > 0) NeedRow("Label Maker", "$lmFailed ${if (lmFailed == 1) "album" else "albums"} failed") { open("library", "labelmaker") }
+                if (lmStatus?.musicBrainzTrouble == true) NeedRow("Label Maker", "MusicBrainz is having trouble") { open("library", "labelmaker") }
                 if (lmSilent) RetryRow("Label Maker is not answering") { labelMakerVm?.load() }
-                if (hpReview > 0) NeedRow("Hall Pass", "$hpReview ${if (hpReview == 1) "track" else "tracks"} to review", Service.HallPass) { open("library", "hallpass") }
+                if (hpReview > 0) NeedRow("Hall Pass", "$hpReview ${if (hpReview == 1) "track" else "tracks"} to review") { open("library", "hallpass") }
                 if (hpSilent) RetryRow("Hall Pass is not answering") { hallPassVm?.load() }
             }
         }
 
-        if (users.playing.isNotEmpty()) {
-            PanelSection("Playing now", Service.Watching) {
-                users.playing.forEach { card ->
-                    val title = card.status.nowPlaying?.itemName.orEmpty()
-                    UserRow(card, (if (card.paused) "Paused" else "Watching") + if (title.isNotEmpty()) " · $title" else "") {
-                        if (card.status.enabled && card.remainingNow(nowMs) >= 0 && users.limitOff.none { it.status.userId == card.status.userId }) {
-                            FilledTonalButton(onClick = { watchVm.extend(card.status, 15) }, contentPadding = PaddingValues(horizontal = 12.dp)) { Text("+15") }
-                        }
-                    }
-                }
+        PanelSection("Playing now") {
+            when {
+                sessions == null -> Text("Looking…", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                playing.isEmpty() -> Text("Nobody is playing anything.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                else -> playing.forEach { PlayingNowCard(it, rightNowVm) { open("watching", "hall") } }
             }
         }
+    }
+}
 
-        if (users.limitOff.isNotEmpty()) {
-            PanelSection("Limits off today", Service.Watching) {
-                users.limitOff.forEach { card ->
-                    var confirm by remember { mutableStateOf(false) }
-                    if (confirm) {
-                        AlertDialog(
-                            onDismissRequest = { confirm = false },
-                            title = { Text("Turn limit back on?") },
-                            text = { Text(SuspendText.confirmOn(card.status.username)) },
-                            confirmButton = { TextButton(onClick = { confirm = false; watchVm.resumeLimits(card.status) }) { Text("Turn on") } },
-                            dismissButton = { TextButton(onClick = { confirm = false }) { Text("Cancel") } },
-                        )
-                    }
-                    val end = card.status.suspendedUntil(now)
-                    UserRow(card, "$INFINITY until ${end?.let { friendlyWhen(it, now) }.orEmpty()}") {
-                        OutlinedButton(
-                            onClick = { if (card.remainingNow(nowMs) <= 0.0) confirm = true else watchVm.resumeLimits(card.status) },
-                            contentPadding = PaddingValues(horizontal = 10.dp),
-                        ) { Text("Turn on") }
-                    }
+/** One stream: poster, what it is, who is watching and on what, how it is being played, and how far along it is. Read-only. */
+@Composable
+private fun PlayingNowCard(session: LiveSession, vm: RightNowViewModel, onClick: () -> Unit) {
+    val p = session.playing ?: return
+    val ok = okColor()
+    val warn = warnColor()
+    val (methodText, methodColor) = when (p.method) {
+        PlayMethod.Direct -> "Direct" to ok
+        PlayMethod.DirectStream -> "Direct stream" to MaterialTheme.colorScheme.primary
+        PlayMethod.Transcode -> "Transcoding" to warn
+        PlayMethod.Unknown -> "Playing" to MaterialTheme.colorScheme.onSurfaceVariant
+    }
+    Surface(
+        shape = RoundedCornerShape(12.dp),
+        color = MaterialTheme.colorScheme.surface,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+        modifier = Modifier.fillMaxWidth().clickable(onClick = onClick),
+    ) {
+        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                if (p.posterId.isNotEmpty()) Poster(p.posterId, p.title, vm::poster)
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text(p.title.ifEmpty { "Playing" }, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    p.subtitle?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+                    Text(session.userName.ifEmpty { "Unknown user" }, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
+                    Text(
+                        listOf(session.client, session.device).filter { it.isNotEmpty() }.distinct().joinToString(" · "),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                    )
                 }
+                Pill(if (p.paused) "Paused" else methodText, if (p.paused) warn else methodColor)
             }
-        }
-
-        // The music tools' own status, only when the plugin is installed and answered.
-        if (labelMakerVm != null && lmStatus != null) {
-            PanelSection("Label Maker", Service.LabelMaker) {
-                Text(
-                    (if (lmStatus.paused) "Paused" else "Running") + (if (lmStatus.dryRun) " · dry run" else ""),
-                    style = MaterialTheme.typography.titleSmall,
-                    fontWeight = FontWeight.SemiBold,
-                )
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    FilledTonalButton(onClick = { labelMakerVm.checkNow() }) { Text("Check inbox") }
-                    OutlinedButton(onClick = { labelMakerVm.setPaused(!lmStatus.paused) }) { Text(if (lmStatus.paused) "Resume" else "Pause") }
-                }
-            }
-        }
-
-        if (watch.loaded && users.isEmpty && !needsYouElsewhere && lmStatus == null) {
-            Text("Nothing needs you.", style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 4.dp, vertical = 8.dp))
+            if (p.runTicks > 0) LinearProgressIndicator(progress = { (p.positionTicks.toFloat() / p.runTicks).coerceIn(0f, 1f) }, modifier = Modifier.fillMaxWidth())
         }
     }
 }
 
 @Composable
-private fun UserRow(card: UserCard, line: String, actions: @Composable () -> Unit) {
+private fun NeedRow(name: String, line: String, onOpen: () -> Unit) {
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         Column(Modifier.weight(1f)) {
-            Text(card.status.username, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
-            Text(line, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        }
-        actions()
-    }
-}
-
-@Composable
-private fun NeedRow(name: String, line: String, service: Service, onOpen: () -> Unit) {
-    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        Column(Modifier.weight(1f)) {
-            Text(name, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, color = serviceRoles(service).accent)
+            Text(name, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
             Text(line, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         OutlinedButton(onClick = onOpen, contentPadding = PaddingValues(horizontal = 12.dp)) { Text("Open") }
@@ -194,17 +176,9 @@ private fun RetryRow(line: String, onRetry: () -> Unit) {
 }
 
 @Composable
-private fun PanelSection(title: String, service: Service, body: @Composable () -> Unit) {
-    val roles = serviceRoles(service)
-    Surface(
-        shape = RoundedCornerShape(16.dp),
-        color = MaterialTheme.colorScheme.surfaceContainer,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-        modifier = Modifier.fillMaxWidth(),
-    ) {
-        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Text(title.uppercase(), style = MaterialTheme.typography.labelMedium, color = roles.accent, fontWeight = FontWeight.Bold)
-            body()
-        }
+private fun PanelSection(title: String, body: @Composable () -> Unit) {
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text(title.uppercase(), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
+        body()
     }
 }
