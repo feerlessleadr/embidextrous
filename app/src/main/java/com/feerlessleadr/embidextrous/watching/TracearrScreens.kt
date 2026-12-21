@@ -6,6 +6,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -167,14 +168,19 @@ private fun ProblemCard(gate: TrGate, onRetry: () -> Unit) {
 
 /** The address and key of the Tracearr server: set up, replace or disconnect. Used on the Activity tab and in Settings. */
 @Composable
-fun TracearrConnectionCard(container: AppContainer, showTitle: Boolean = false) {
+fun TracearrConnectionCard(container: AppContainer) {
+    HairlineCard(Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) { TracearrConnectionForm(container) }
+    }
+}
+
+/** The fields and buttons alone, so Settings can put them in its own card. */
+@Composable
+fun ColumnScope.TracearrConnectionForm(container: AppContainer) {
     val connection by container.tracearr.collectAsStateWithLifecycle()
     var address by rememberSaveable(connection?.url) { mutableStateOf(connection?.url.orEmpty()) }
     var key by remember { mutableStateOf("") }
     var problem by remember { mutableStateOf<String?>(null) }
-    HairlineCard(Modifier.fillMaxWidth()) {
-        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            if (showTitle) Text("Tracearr", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
             Text(
                 if (connection == null) "Enter your Tracearr address and an API key (in Tracearr: Settings, Data & API). The key is stored encrypted on this phone and only ever sent to that address."
                 else "Connected. Change the address or paste a new key to replace them.",
@@ -213,8 +219,6 @@ fun TracearrConnectionCard(container: AppContainer, showTitle: Boolean = false) 
                 ) { Text(if (connection == null) "Connect" else "Save") }
                 if (connection != null) OutlinedButton(onClick = { container.clearTracearr(); key = ""; address = "" }) { Text("Disconnect") }
             }
-        }
-    }
 }
 
 // ---------------------------------------------------------------------------------------------------------

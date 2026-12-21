@@ -18,6 +18,8 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Link
+import com.feerlessleadr.embidextrous.watching.TracearrConnectionForm
 import androidx.compose.material.icons.automirrored.filled.Logout
 import androidx.compose.material.icons.automirrored.filled.PlaylistPlay
 import androidx.compose.material.icons.filled.Backup
@@ -157,7 +159,9 @@ fun SettingsScreen(container: AppContainer, onBackups: () -> Unit, onNotificatio
             }
 
             HallMonitorKeySection(container)
-            com.feerlessleadr.embidextrous.watching.TracearrConnectionCard(container, showTitle = true)
+            SettingsCard("Tracearr", Icons.Default.Link, MaterialTheme.colorScheme.primary) {
+                TracearrConnectionForm(container)
+            }
 
             val profile by container.settings.profile.collectAsStateWithLifecycle()
             val customSmartLists by container.settings.customSmartLists.collectAsStateWithLifecycle()
