@@ -130,3 +130,38 @@ Append-only, newest at the bottom. Never rewrite an entry; to reverse one, add a
 - **Decision**: new Hall Monitor alert `HallMonitor.LimitOffToday`, detected by comparing `LimitsSuspendedUntil` between looks (same pattern as time-outs), on by default, one toggle. Settings order: Account, Appearance, phone profile, Hall Monitor, Tracearr, Smart Lists, Notifications, About.
 - **Rationale**: a second parent should hear that a limit was lifted; account and appearance are what people open Settings for.
 - **Impact**: `notifications/NotifCatalog.kt`, `HallMonitorEngine.kt`, `ui/SettingsScreen.kt`, `ui/LivePanel.kt`.
+
+### 2026-12-21, Start-from-scratch redesign: principles agreed (nothing built yet)
+- **Context**: after 0.15.0 the owner found navigation confusing: the left menu grouped tools (Family, Library, Server) one way while screens grouped them another (Tracearr as a tab inside Hall Monitor, Hall Monitor as a tab inside Library). Menu position told you nothing about where a thing lived.
+- **Options considered**: keep patching names and groups; redesign from a blank page with no inherited layout or rules.
+- **Decision**: redesign from scratch. Rules: (1) one tool, one place; the left menu is a flat list of tools with no group headings; (2) tabs only split a tool's own screens, are swipeable, and never contain another menu item; (3) no bottom bar; navigation is the left swipe menu plus tab swipes; the right swipe panel is a read-only "Right now" view with a few quick buttons; (4) the app opens on Hall Monitor (the daily tool); no separate Home screen; (5) one accent colour, plain rows, no per-service colours; (6) Settings is one entry holding account, appearance, keys, notifications and backups. Tools: Hall Monitor, Tracearr, Smart Lists, Label Maker, Hall Pass (explicit-lyrics review, separate from Label Maker, which writes ID3 tags), and a Plugins tool (GitHub plugin manager). The Emby Server tool is dropped; Sessions, Tasks, Devices, Activity log and Libraries screens are to be removed unless the owner asks to keep one.
+- **Rationale**: simplicity; the owner only uses the GitHub plugin manager from the old Server area. Supersedes the grouping and Home decisions in docs/ux-reorg-plan.md and the 2026-12-20 phase 4 entry.
+- **Impact**: none yet. Next: mockups of Hall Monitor screens, then a short design doc, then a build plan. Release 0.15.0 stays as shipped until then.
+
+### 2026-12-21, Redesign: Right now panel and Bedtime
+- **Context**: continuing the from-scratch redesign (see the entry above).
+- **Decision**: (1) Bedtime stays one-tap (pick users, 1 hour or until morning, Undo); no scheduling, no tab. On the single Hall Monitor Users screen it sits in an "Everyone" row with "End all time-outs". (2) The right "Right now" panel shows everyone playing (all Emby users, from Emby's own session list), read-only: user, title, device, paused or playing; plus a "Needs you" list (limited users out of time, Hall Pass tracks to review) that opens the right tool. It has no time buttons and no "limits off" section: Hall Monitor's screen owns +/- 30 min, time-out, limit off/on and Stop stream. Tapping a playing row opens that user in Hall Monitor.
+- **Rationale**: the panel answers "who is watching" for everyone, and each action lives in one place.
+- **Impact**: none yet (design only). The current panel (`ui/LivePanel.kt`, `data/RightNow.kt`) only uses Hall Monitor's limited users.
+
+### 2026-12-21, Redesign: Right now panel uses Tracearr's rich stream cards
+- **Context**: owner prefers Tracearr's Now cards (poster, title, user, device, Direct/Transcoding/Paused, progress) over a plain list in the right panel. Reverses the "plain read-only rows from Emby /Sessions" detail of the entry above.
+- **Decision**: the panel's "Playing now" shows everyone's streams as Tracearr-style cards, from Tracearr when connected, falling back to Emby's session list (plainer) when Tracearr is not connected or not answering. Tapping a card opens that user in Hall Monitor. The Tracearr tool drops its Now tab (History, Violations, People remain), since the panel shows the same cards. "Needs you" stays in the panel.
+- **Rationale**: richer information where the owner looks daily; no duplicate screen.
+- **Impact**: none yet (design only). `watching/TracearrScreens.kt` `StreamCard`, `ui/LivePanel.kt`, `data/RightNow.kt` when built.
+
+### 2026-12-21, Redesign: stream cards come from Emby, Hall Monitor keeps poster and Stop
+- **Context**: owner asked why the panel's rich cards would depend on Tracearr; Hall Monitor already loads posters from Emby. Corrects the entry above.
+- **Decision**: the right panel's "Playing now" always uses Emby's own session list (`/Sessions`: poster id, title, paused, position, length, device, PlayMethod Direct/Transcode) for everyone; no Tracearr dependency and no plainer fallback. Hall Monitor's user cards keep the poster, what is playing and a Stop stream button on the card (not only in the menu), plus -30/+30 min; the menu holds Time out and Turn off limit for today. Tracearr tool: History, Violations, People.
+- **Rationale**: Emby already supplies everything shown; fewer moving parts.
+- **Impact**: none yet (design only). Resolution is not confirmed to be in Emby's session data; drop it from the card if not.
+
+### 2026-12-21, Redesign: Plugins tool details
+- **Context**: Plugins becomes its own tool (replaces Emby Server). Owner asked for a check button and for Restart to appear only after updating everything.
+- **Decision**: Plugins tool = tabs Plugins | History; list top has "Check for updates" and "Update N plugins" (only those with a newer version, GhRunMode.Available). "Update everything, even what is current" (GhRunMode.All) moves to the menu as "Reinstall all plugins". Restart banner shows only when a restart is pending and no updates remain; while updates remain a quiet line says to restart after updating the rest, with a "Restart anyway" link so a deliberately skipped plugin never blocks a restart. Add a plugin, one plugin's detail (notes, switches, previous versions, remove) and manager settings (token, registries, restart after install) as designed in the mockups.
+- **Impact**: none yet (design only). `server/PluginManagerScreens.kt` when built.
+
+### 2026-12-21, Redesign: Smart Lists editor shows every option on a new list
+- **Context**: owner could not add images while creating a list ("Save the list first..."); the web form has no such limit. Cause: the plugin's image upload (`POST /{id}/images`) needs the list id, and `EditorScreen` hides the Images section when `draft.isNew`.
+- **Decision**: the new editor shows every section for a new list. Images chosen before the first save are held on the phone and uploaded right after the create succeeds, in the same Save press; if an upload fails the list stays saved and the screen names the failed picture with a retry. Build step: check the editor against the plugin's web form for any other missing options. Smart Lists screens otherwise as in the mockup (filter chips, search, cards with menu, editor sections; "Import a shared list" in the top menu). Backups and overview density move to Settings (confirm how Backups reaches the lists when building).
+- **Impact**: none yet (design only). `ui/editor/EditorScreen.kt`, `EditorViewModel.kt` (`uploadImage` returns early without a `listId`), `ImagesSection.kt`. Untested: whether the plugin accepts an upload immediately after creating the list.
