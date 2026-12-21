@@ -64,7 +64,10 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LifecycleStartEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.feerlessleadr.embidextrous.data.MAX_MINUTES
+import com.feerlessleadr.embidextrous.data.INFINITY
+import com.feerlessleadr.embidextrous.data.LimitKind
 import com.feerlessleadr.embidextrous.data.SuspendText
+import com.feerlessleadr.embidextrous.data.limitView
 import com.feerlessleadr.embidextrous.data.UserCard
 import com.feerlessleadr.embidextrous.data.UserStatus
 import com.feerlessleadr.embidextrous.data.WatchText
@@ -88,8 +91,9 @@ private sealed interface WatchDialog {
     data class TimeOut(val user: UserStatus) : WatchDialog
     data class Reset(val user: UserStatus) : WatchDialog
     data class Stop(val user: UserStatus, val title: String) : WatchDialog
-    data class SuspendLimits(val user: UserStatus) : WatchDialog
     data class ResumeLimits(val user: UserStatus) : WatchDialog
+    data object Bedtime : WatchDialog
+    data object EndTimeOuts : WatchDialog
 }
 
 @Composable
@@ -153,6 +157,17 @@ private fun HallMonitorContent(vm: HallMonitorViewModel) {
                             EmptyHint()
                         } else {
                             LazyColumn(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(12.dp), contentPadding = androidx.compose.foundation.layout.PaddingValues(12.dp)) {
+                                val instant = java.time.Instant.ofEpochMilli(now)
+                                val bedtimeUsers = HomeModel.bedtimeCandidates(state.cards)
+                                val timedOutCards = HomeModel.timedOut(state.cards, instant)
+                                if (bedtimeUsers.isNotEmpty() || timedOutCards.isNotEmpty()) {
+                                    item(key = "everyone") {
+                                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                            if (bedtimeUsers.isNotEmpty()) androidx.compose.material3.OutlinedButton(onClick = { dialog = WatchDialog.Bedtime }) { Text("Bedtime\u2026") }
+                                            if (timedOutCards.isNotEmpty()) androidx.compose.material3.OutlinedButton(onClick = { dialog = WatchDialog.EndTimeOuts }) { Text("End all time-outs") }
+                                        }
+                                    }
+                                }
                                 items(state.cards, key = { it.status.userId }) { card ->
                                     UserCardView(
                                         card = card,
@@ -166,8 +181,8 @@ private fun HallMonitorContent(vm: HallMonitorViewModel) {
                                         onResume = { vm.resume(card.status, RESUME_MINUTES) },
                                         onReset = { dialog = WatchDialog.Reset(card.status) },
                                         onStop = { dialog = WatchDialog.Stop(card.status, card.status.nowPlaying?.itemName.orEmpty()) },
-                                        onSuspend = { dialog = WatchDialog.SuspendLimits(card.status) },
-                                        onResumeLimits = { dialog = WatchDialog.ResumeLimits(card.status) },
+                                        onSuspend = { vm.suspendLimits(card.status) },
+                                        onResumeLimits = { if (card.remainingNow(now) <= 0.0) dialog = WatchDialog.ResumeLimits(card.status) else vm.resumeLimits(card.status) },
                                     )
                                 }
                             }
@@ -201,13 +216,6 @@ private fun HallMonitorContent(vm: HallMonitorViewModel) {
             onDismiss = { dialog = null },
             onConfirm = { dialog = null; vm.stopStream(d.user) },
         )
-        is WatchDialog.SuspendLimits -> ConfirmDialog(
-            title = "Turn off ${d.user.username}'s limit for today?",
-            message = SuspendText.confirmOff(d.user.username),
-            confirm = "Turn off",
-            onDismiss = { dialog = null },
-            onConfirm = { dialog = null; vm.suspendLimits(d.user) },
-        )
         is WatchDialog.ResumeLimits -> ConfirmDialog(
             title = "Turn ${d.user.username}'s limit back on?",
             message = SuspendText.confirmOn(d.user.username),
@@ -215,12 +223,27 @@ private fun HallMonitorContent(vm: HallMonitorViewModel) {
             onDismiss = { dialog = null },
             onConfirm = { dialog = null; vm.resumeLimits(d.user) },
         )
+        WatchDialog.Bedtime -> BedtimeDialog(
+            candidates = HomeModel.bedtimeCandidates(state.cards),
+            onDismiss = { dialog = null },
+            onStart = { users, minutes -> dialog = null; vm.bedtime(users, minutes) },
+        )
+        WatchDialog.EndTimeOuts -> {
+            val timedOutNow = HomeModel.timedOut(state.cards, java.time.Instant.ofEpochMilli(now))
+            ConfirmDialog(
+                title = "End all time-outs?",
+                message = "Lets " + timedOutNow.joinToString(", ") { it.status.username } + " watch again right away.",
+                confirm = "End time-outs",
+                onDismiss = { dialog = null },
+                onConfirm = { dialog = null; vm.endAllTimeOuts(timedOutNow.map { it.status }) },
+            )
+        }
         null -> Unit
     }
 }
 
 internal fun subtitle(state: WatchState, nowMs: Long): String = when (state.link) {
-    Link.LIVE -> "● Live"
+    Link.LIVE -> "● Updating live"
     Link.CONNECTING -> "Connecting…"
     Link.NEEDS_KEY -> "Needs the Hall Monitor key"
     Link.KEY_REFUSED -> "Key refused by the plugin"
@@ -306,7 +329,8 @@ private fun UserCardView(
     val timeoutEnd = status.activeTimeOutEnd(now)
     val reason = status.block(now)
     val remaining = card.remainingNow(nowMs)
-    val suspendedEnd = status.suspendedUntil(now)
+    val view = limitView(status, remaining, now)
+    val suspendedEnd = view.offUntil
     val dark = MaterialTheme.colorScheme.background.luminance() < 0.5f
     val ok = if (dark) Color(0xFF81C784) else Color(0xFF2E7D32)
     val warn = if (dark) Color(0xFFFFB74D) else Color(0xFF9A5B00)
@@ -315,8 +339,7 @@ private fun UserCardView(
     val (chipText, chipColor) = when {
         !status.enabled -> "Limit switched off" to MaterialTheme.colorScheme.onSurfaceVariant
         timeoutEnd != null -> "Timed out until ${DateTimeFormatter.ofLocalizedDateTime(FormatStyle.MEDIUM, FormatStyle.SHORT).withZone(ZoneId.systemDefault()).format(timeoutEnd)}" to bad
-        reason == "TimeLimitExceeded" -> "Limit reached (${status.periodLabel})" to bad
-        suspendedEnd != null && !card.playing -> "Not watching" to MaterialTheme.colorScheme.onSurfaceVariant
+        reason == "TimeLimitExceeded" && suspendedEnd == null -> "Limit reached (${status.periodLabel})" to bad
         reason == "OutsideTimeWindow" -> "Outside allowed hours" to warn
         card.paused -> "Paused" to warn
         card.playing -> "Watching now" to ok
@@ -325,10 +348,10 @@ private fun UserCardView(
 
     val limited = status.enabled && remaining >= 0
     val allowedSeconds = status.allowedSeconds
-    val ringFraction = if (!limited) 1f else if (allowedSeconds > 0) (remaining / allowedSeconds).toFloat() else 0f
+    val ringFraction = if (!limited || suspendedEnd != null) 1f else if (allowedSeconds > 0) (remaining / allowedSeconds).toFloat() else 0f
     val ringColor = when {
-        !limited -> MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.45f)
         suspendedEnd != null -> MaterialTheme.colorScheme.primary
+        !limited -> MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.45f)
         remaining <= 0 -> bad
         remaining < 300 -> warn
         else -> ok
@@ -341,7 +364,6 @@ private fun UserCardView(
                 Column(Modifier.weight(1f).padding(start = 14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Text(status.username, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                     Pill(chipText, chipColor)
-                    if (suspendedEnd != null) Pill(SuspendText.chip(suspendedEnd, now), warn)
                 }
                 var menuOpen by remember { mutableStateOf(false) }
                 Box {
@@ -351,8 +373,8 @@ private fun UserCardView(
                         if (timeoutEnd != null) DropdownMenuItem(text = { Text("End time-out") }, onClick = { menuOpen = false; onEndTimeOut() })
                         DropdownMenuItem(text = { Text(if (status.reportsWatchedTotals) "Reset today's time…" else "Reset time used…") }, onClick = { menuOpen = false; onReset() })
                         if (status.supportsSuspend && status.enabled) {
-                            if (suspendedEnd != null) DropdownMenuItem(text = { Text("Turn limit back on…") }, onClick = { menuOpen = false; onResumeLimits() })
-                            else DropdownMenuItem(text = { Text("Turn off limit for today…") }, onClick = { menuOpen = false; onSuspend() })
+                            if (suspendedEnd != null) DropdownMenuItem(text = { Text("Turn limit back on") }, onClick = { menuOpen = false; onResumeLimits() })
+                            else DropdownMenuItem(text = { Text("Turn off limit for today") }, onClick = { menuOpen = false; onSuspend() })
                         }
                         if (card.playing) DropdownMenuItem(text = { Text("Stop stream…") }, onClick = { menuOpen = false; onStop() })
                     }
@@ -365,6 +387,16 @@ private fun UserCardView(
                     Text("Limit is off", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     Text("Switched off on the plugin page.", style = MaterialTheme.typography.bodySmall)
                 }
+                suspendedEnd != null -> {
+                    Text("$INFINITY  No limit today", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
+                    LinearProgressIndicator(progress = { 1f }, modifier = Modifier.fillMaxWidth())
+                    Text(SuspendText.chip(suspendedEnd, now), style = MaterialTheme.typography.bodyMedium)
+                    if (remaining >= 0 && status.allowedSeconds > 0) Text(
+                        "Used ${WatchText.duration(maxOf(0.0, status.allowedSeconds - remaining))} of ${WatchText.duration(status.allowedSeconds)} ${WatchText.periodPhrase(status.periodLabel)}, not enforced today",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
                 remaining < 0 -> {
                     Text("No time limit", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     Text("Watched today: ${WatchText.duration(status.secondsWatchedDaily)}", style = MaterialTheme.typography.bodySmall)
@@ -373,10 +405,10 @@ private fun UserCardView(
                     val allowed = status.allowedSeconds
                     val used = maxOf(0.0, allowed - remaining)
                     Text(
-                        if (remaining <= 0) (if (suspendedEnd != null) "Over the limit" else "No time left") else "${WatchText.durationLeft(remaining)} left",
+                        if (remaining <= 0) "No time left" else "${WatchText.durationLeft(remaining)} left",
                         style = MaterialTheme.typography.headlineSmall,
                         fontWeight = FontWeight.Bold,
-                        color = if (suspendedEnd != null) MaterialTheme.colorScheme.onSurface else if (remaining <= 0) bad else if (remaining < 300) warn else MaterialTheme.colorScheme.onSurface,
+                        color = if (remaining <= 0) bad else if (remaining < 300) warn else MaterialTheme.colorScheme.onSurface,
                     )
                     LinearProgressIndicator(progress = { if (allowed > 0) (used / allowed).toFloat().coerceIn(0f, 1f) else 1f }, modifier = Modifier.fillMaxWidth())
                     Text(
@@ -418,6 +450,13 @@ private fun UserCardView(
                     FilledTonalButton(onClick = onAdd, modifier = Modifier.weight(1f)) { Text("+$STEP_MINUTES min") }
                     // Takes time away: 30 minutes, or everything that is left when less than 30 minutes remain. Needs a limit to take time from.
                     OutlinedButton(onClick = onTakeAway, enabled = remaining > 0.0, modifier = Modifier.weight(1f)) { Text("-$STEP_MINUTES min") }
+                }
+                if (status.supportsSuspend) {
+                    when (view.kind) {
+                        LimitKind.UsedUp -> Button(onClick = onSuspend, modifier = Modifier.fillMaxWidth()) { Text("Turn off limit for today") }
+                        LimitKind.LimitOff -> Button(onClick = onResumeLimits, modifier = Modifier.fillMaxWidth()) { Text("Turn limit back on") }
+                        else -> Unit
+                    }
                 }
             }
             if (timeoutEnd != null) {

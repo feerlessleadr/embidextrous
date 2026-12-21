@@ -105,14 +105,14 @@ fun HomeScreen(
     onCustomise: () -> Unit,
     onOpenWatching: () -> Unit,
     onOpenSettings: () -> Unit,
+    labelMaker: com.feerlessleadr.embidextrous.labelmaker.LabelMakerViewModel? = null,
+    onOpenLabelMaker: () -> Unit = {},
 ) {
-    HallMonitorTheme { HomeContent(vm, admin, layout, onCustomise, onOpenWatching, onOpenSettings) }
+    HallMonitorTheme { HomeContent(vm, admin, layout, onCustomise, onOpenWatching, onOpenSettings, labelMaker, onOpenLabelMaker) }
 }
 
 private sealed interface HomeDialog {
     data class Stop(val user: UserStatus, val title: String) : HomeDialog
-    data object Bedtime : HomeDialog
-    data object EndTimeOuts : HomeDialog
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -124,6 +124,8 @@ private fun HomeContent(
     onCustomise: () -> Unit,
     onOpenWatching: () -> Unit,
     onOpenSettings: () -> Unit,
+    labelMaker: com.feerlessleadr.embidextrous.labelmaker.LabelMakerViewModel?,
+    onOpenLabelMaker: () -> Unit,
 ) {
     val state by vm.state.collectAsStateWithLifecycle()
     val snackbar = remember { SnackbarHostState() }
@@ -165,8 +167,6 @@ private fun HomeContent(
     val instant = Instant.ofEpochMilli(now)
     val attention = HomeModel.attention(state.cards, state.link, state.detail, instant)
     val watching = HomeModel.watchingNow(state.cards)
-    val timedOut = HomeModel.timedOut(state.cards, instant)
-    val candidates = HomeModel.bedtimeCandidates(state.cards)
     val cardsToShow = layout.visible(HomeCard.availableFor(administrator = admin != null))
 
     Scaffold(
@@ -200,22 +200,7 @@ private fun HomeContent(
                 }
                 for (card in cardsToShow) {
                     when (card) {
-                        HomeCard.WatchingNow -> if (watching.isNotEmpty()) {
-                            item(key = "watching") { SectionTheme(Service.Watching) { SectionTitle("Watching now", HomeIcons.Watching) } }
-                            for (c in watching) {
-                                item(key = "watch-${c.status.userId}") { SectionTheme(Service.Watching) {
-                                    WatchingNowCard(
-                                        card = c,
-                                        nowMs = now,
-                                        loadAvatar = vm::avatar,
-                                        loadPoster = vm::poster,
-                                        onAdd = { vm.extend(c.status, QUICK_ADD_MINUTES) },
-                                        onStop = { dialog = HomeDialog.Stop(c.status, c.status.nowPlaying?.itemName.orEmpty()) },
-                                    )
-                                } }
-                            }
-                        }
-                        HomeCard.Kids -> if (state.loaded && state.cards.isEmpty()) {
+                        HomeCard.HallMonitor -> if (state.loaded && state.cards.isEmpty()) {
                             item(key = "empty") {
                                 Text(
                                     "No limited users yet. Add users on the Hall Monitor plugin page in the Emby dashboard.",
@@ -224,18 +209,18 @@ private fun HomeContent(
                                 )
                             }
                         } else if (state.cards.isNotEmpty()) {
-                            item(key = "kids-title") { SectionTitle("Kids today", HomeIcons.Kids) }
-                            item(key = "kids") { SectionTheme(Service.Watching) { KidsCard(state.cards, now, vm::avatar, onOpenWatching) } }
+                            item(key = "kids-title") { SectionTheme(Service.Watching) { SectionTitle("Hall Monitor", HomeIcons.Kids) } }
+                            item(key = "kids") {
+                                SectionTheme(Service.Watching) {
+                                    KidsCard(
+                                        state.cards, now, vm::avatar, onOpenWatching,
+                                        onAdd = { user -> vm.extend(user, QUICK_ADD_MINUTES) },
+                                        onStop = { user, title -> dialog = HomeDialog.Stop(user, title) },
+                                    )
+                                }
+                            }
                         }
-                        HomeCard.Bedtime -> if (candidates.isNotEmpty()) {
-                            item(key = "bedtime") { SectionTheme(Service.Watching) {
-                                BedtimeCard(
-                                    anyTimedOut = timedOut.isNotEmpty(),
-                                    onBedtime = { dialog = HomeDialog.Bedtime },
-                                    onEndTimeOuts = { dialog = HomeDialog.EndTimeOuts },
-                                )
-                            } }
-                        }
+                        HomeCard.LabelMaker -> if (labelMaker != null) item(key = "label-maker") { SectionTheme(Service.LabelMaker) { LabelMakerCard(labelMaker, onOpenLabelMaker) } }
                         HomeCard.SmartLists -> if (admin != null) item(key = "smart-lists") { SectionTheme(Service.SmartLists) { SmartListsCard(admin, now) } }
                         HomeCard.Server -> if (admin != null) item(key = "server") { SectionTheme(Service.Server) { ServerCard(admin.server, admin.onOpenServer) } }
                         HomeCard.Plugins -> if (admin != null) item(key = "plugins") { SectionTheme(Service.Server) { PluginsCard(admin.server, admin.onOpenPlugins) } }
@@ -253,66 +238,8 @@ private fun HomeContent(
             onDismiss = { dialog = null },
             onConfirm = { dialog = null; vm.stopStream(d.user) },
         )
-        HomeDialog.Bedtime -> BedtimeDialog(
-            candidates = candidates,
-            onDismiss = { dialog = null },
-            onStart = { users, minutes -> dialog = null; vm.bedtime(users, minutes) },
-        )
-        HomeDialog.EndTimeOuts -> ConfirmDialog(
-            title = "End all time-outs?",
-            message = "${timedOut.joinToString(", ") { it.status.username }} can watch again right away.",
-            confirm = "End time-outs",
-            onDismiss = { dialog = null },
-            onConfirm = { dialog = null; vm.endAllTimeOuts(timedOut.map { it.status }) },
-        )
         null -> Unit
     }
 }
 
 
-private enum class BedtimeChoice { OneHour, UntilMorning }
-
-@Composable
-private fun BedtimeDialog(candidates: List<UserStatus>, onDismiss: () -> Unit, onStart: (List<UserStatus>, Int) -> Unit) {
-    val opened = remember { ZonedDateTime.now() }
-    var selected by remember { mutableStateOf(candidates.map { it.userId }.toSet()) }
-    var choice by remember { mutableStateOf(BedtimeChoice.OneHour) }
-    val untilMorning = Bedtime.minutesUntilNext(Bedtime.WAKE_HOUR, opened)
-    val minutes = if (choice == BedtimeChoice.OneHour) Bedtime.ONE_HOUR_MINUTES else untilMorning
-    val ends = Bedtime.endsAt(minutes, opened)
-    val endsText = DateTimeFormatter.ofPattern("EEE").format(ends) + " " + DateTimeFormatter.ofLocalizedTime(FormatStyle.SHORT).format(ends)
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text("Bedtime") },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text("Who?", style = MaterialTheme.typography.titleSmall)
-                for (user in candidates) {
-                    Row(Modifier.fillMaxWidth().clickable { selected = if (user.userId in selected) selected - user.userId else selected + user.userId }, verticalAlignment = Alignment.CenterVertically) {
-                        Checkbox(checked = user.userId in selected, onCheckedChange = { selected = if (it) selected + user.userId else selected - user.userId })
-                        Text(user.username, style = MaterialTheme.typography.bodyLarge)
-                    }
-                }
-                Text("For how long?", style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(top = 8.dp))
-                Row(Modifier.fillMaxWidth().clickable { choice = BedtimeChoice.OneHour }, verticalAlignment = Alignment.CenterVertically) {
-                    RadioButton(selected = choice == BedtimeChoice.OneHour, onClick = { choice = BedtimeChoice.OneHour })
-                    Text("1 hour", style = MaterialTheme.typography.bodyLarge)
-                }
-                Row(Modifier.fillMaxWidth().clickable { choice = BedtimeChoice.UntilMorning }, verticalAlignment = Alignment.CenterVertically) {
-                    RadioButton(selected = choice == BedtimeChoice.UntilMorning, onClick = { choice = BedtimeChoice.UntilMorning })
-                    Text("Until 6:00 AM", style = MaterialTheme.typography.bodyLarge)
-                }
-                Text(
-                    "Playback stops right away and stays blocked until $endsText.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(top = 8.dp),
-                )
-            }
-        },
-        confirmButton = {
-            TextButton(onClick = { onStart(candidates.filter { it.userId in selected }, minutes) }, enabled = selected.isNotEmpty()) { Text("Start bedtime") }
-        },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
-    )
-}

@@ -116,7 +116,6 @@ fun LabelMakerTab(vm: LabelMakerViewModel) {
     val snackbar = remember { SnackbarHostState() }
     LaunchedEffect(vm) { vm.messages.collect { snackbar.showSnackbar(it) } }
     LaunchedEffect(vm) { vm.load() }
-    LaunchedEffect(vm) { vm.live() }
     val gate = state.gate
 
     Scaffold(snackbarHost = { SnackbarHost(snackbar) }, containerColor = Color.Transparent) { padding ->

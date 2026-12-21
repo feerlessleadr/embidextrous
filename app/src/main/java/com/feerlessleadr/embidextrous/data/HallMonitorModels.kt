@@ -261,13 +261,8 @@ object TakeAway {
 
 /** Texts for "limit off for the rest of the day". */
 object SuspendText {
-    /** "Limit off until 4:00 AM", or with the weekday when that is not today (in the phone's time zone). */
-    fun chip(end: Instant, now: Instant, zone: java.time.ZoneId = java.time.ZoneId.systemDefault()): String {
-        val local = end.atZone(zone)
-        val time = java.time.format.DateTimeFormatter.ofLocalizedTime(java.time.format.FormatStyle.SHORT).format(local)
-        val sameDay = local.toLocalDate() == now.atZone(zone).toLocalDate()
-        return "Limit off until " + if (sameDay) time else java.time.format.DateTimeFormatter.ofPattern("EEE").format(local) + " " + time
-    }
+    /** "Limit off until tomorrow 3:00 AM" (phone time zone). */
+    fun chip(end: Instant, now: Instant, zone: java.time.ZoneId = java.time.ZoneId.systemDefault()): String = "Limit off until " + friendlyWhen(end, now, zone)
 
     fun confirmOff(name: String) =
         "Lifts $name's daily, weekly, monthly and yearly limits until the reset time. Time windows and time-outs still apply."

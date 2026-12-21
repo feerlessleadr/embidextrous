@@ -74,7 +74,8 @@ import kotlin.math.roundToInt
 class NavTab(val route: String, val label: String, val icon: ImageVector, val service: Service)
 
 /** One row of the left flyout. */
-class DrawerItem(val label: String, val icon: ImageVector, val service: Service, val selected: Boolean, val onClick: () -> Unit)
+/** [section] is a small heading drawn above this row when it starts a new group. */
+class DrawerItem(val label: String, val icon: ImageVector, val service: Service, val selected: Boolean, val section: String? = null, val onClick: () -> Unit)
 
 /**
  * The app's frame: a top bar (menu and live-panel buttons), a floating pill bar at the bottom, a navigation flyout on the left and a live panel on the right.
@@ -95,7 +96,7 @@ fun AppShell(
     userLine: String,
     onSettings: () -> Unit,
     settingsSelected: Boolean,
-    panel: @Composable () -> Unit,
+    panel: @Composable (close: () -> Unit) -> Unit,
     content: @Composable (PaddingValues) -> Unit,
 ) {
     val scope = rememberCoroutineScope()
@@ -220,7 +221,7 @@ fun AppShell(
                         .fillMaxHeight()
                         .offset { IntOffset((rightPx + position).roundToInt(), 0) },
                 ) {
-                    RightFlyout(panel)
+                    RightFlyout { panel { close() } }
                 }
             }
         }
@@ -302,7 +303,18 @@ private fun LeftFlyout(items: List<DrawerItem>, userLine: String, onSettings: ()
                 fontWeight = FontWeight.Bold,
             )
             Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 12.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                items.forEach { item -> DrawerRow(item.label, item.icon, item.service, item.selected) { onClose(); item.onClick() } }
+                items.forEach { item ->
+                    if (item.section != null) {
+                        Text(
+                            item.section.uppercase(),
+                            Modifier.padding(start = 16.dp, top = 14.dp, bottom = 2.dp),
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            fontWeight = FontWeight.Bold,
+                        )
+                    }
+                    DrawerRow(item.label, item.icon, item.service, item.selected) { onClose(); item.onClick() }
+                }
             }
             Column(Modifier.padding(horizontal = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 DrawerRow("Settings", Icons.Filled.Settings, Service.Home, settingsSelected, onSettings)
@@ -353,7 +365,7 @@ private fun RightFlyout(panel: @Composable () -> Unit) {
         shape = RoundedCornerShape(topStart = 24.dp, bottomStart = 24.dp),
     ) {
         Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().verticalScroll(rememberScrollState()).padding(16.dp)) {
-            Text("Live", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold, modifier = Modifier.padding(bottom = 12.dp))
+            Text("Right now", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold, modifier = Modifier.padding(bottom = 12.dp))
             panel()
         }
     }

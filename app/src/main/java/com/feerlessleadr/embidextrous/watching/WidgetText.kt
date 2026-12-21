@@ -1,5 +1,6 @@
 package com.feerlessleadr.embidextrous.watching
 
+import com.feerlessleadr.embidextrous.data.INFINITY
 import com.feerlessleadr.embidextrous.data.UserStatus
 import com.feerlessleadr.embidextrous.data.WatchText
 import java.time.Instant
@@ -37,6 +38,7 @@ object WidgetText {
             "TimeLimitExceeded" -> return "$name — limit reached"
             "OutsideTimeWindow" -> return "$name — outside allowed hours"
         }
+        user.suspendedUntil(now)?.let { return "$name — $INFINITY today" }
         val remaining = user.remainingSeconds
         if (remaining < 0) return "$name — no limit"
         return "$name — ${WatchText.durationLeft(remaining)} left"

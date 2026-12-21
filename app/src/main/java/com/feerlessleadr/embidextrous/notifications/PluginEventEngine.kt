@@ -173,13 +173,13 @@ object PluginEventEngine {
             val first = lists.firstOrNull()
             val count = d.int("Count") ?: lists.size
             val title = if (count > 1) "$count smart lists failed to refresh" else "${first?.str("ListName") ?: "A smart list"} failed to refresh"
-            val text = if (count > 1) lists.mapNotNull { it.str("ListName") }.take(3).joinToString(", ") else first?.str("Error") ?: "Open Smart lists to see why."
+            val text = if (count > 1) lists.mapNotNull { it.str("ListName") }.take(3).joinToString(", ") else first?.str("Error") ?: "Open Smart Lists to see why."
             one(NotifCatalog.Ids.SL_REFRESH_FAILED, rules, "sl-failed", title, text)
         }
         "RefreshRunFinished" -> {
             val failed = d.int("Failed") ?: 0
             one(
-                NotifCatalog.Ids.SL_RUN_FINISHED, rules, "sl-run", "Smart lists refreshed",
+                NotifCatalog.Ids.SL_RUN_FINISHED, rules, "sl-run", "Smart Lists refreshed",
                 "${d.int("Succeeded") ?: 0} worked" + if (failed > 0) ", $failed failed." else ".",
             )
         }

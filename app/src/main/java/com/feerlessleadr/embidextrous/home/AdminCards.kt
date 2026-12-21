@@ -114,7 +114,7 @@ fun SmartListsCard(admin: AdminHome, nowMs: Long) {
     val warn = warnColor()
     val ok = okColor()
     val snapshot = AdminModel.lists(state.lists, state.status)
-    AdminCard("Smart lists", Icons.AutoMirrored.Filled.PlaylistPlay, onClick = admin.onOpenLists) {
+    AdminCard("Smart Lists", Icons.AutoMirrored.Filled.PlaylistPlay, onClick = admin.onOpenLists) {
         when {
             problem != null -> StatusRow(Icons.Default.Warning, warn, "Smart Lists is not available", problem)
             state.loading -> Text("Loading…", color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -240,18 +240,20 @@ fun PluginsCard(vm: AdminHomeViewModel, onOpen: (() -> Unit)? = null) {
     val ok = okColor()
     var showAll by remember { mutableStateOf(false) }
     val plugins = snapshot?.plugins
+    // Quiet when all is well: the full list lives in Server > Plugins.
+    if (plugins != null && !PluginChecks.needsAttention(snapshot)) return
     AdminCard("Plugins", Icons.Default.Extension, onClick = onOpen, trailing = { if (plugins != null) Pill("${plugins.size} installed", MaterialTheme.colorScheme.primary) }) {
         if (plugins == null) {
             Text(if (state.loading) "Loading…" else "Could not read the plugins.", color = if (state.loading) MaterialTheme.colorScheme.onSurfaceVariant else warn)
         } else {
             when (val verdict = PluginChecks.hallMonitor(plugins)) {
                 PluginChecks.Verdict.Missing -> StatusRow(Icons.Default.Timer, warn, "Hall Monitor", "Not installed") { Pill("Missing", warn) }
-                is PluginChecks.Verdict.TooOld -> StatusRow(Icons.Default.Timer, warn, "Hall Monitor ${verdict.version}", "This app needs ${PluginChecks.HALL_MONITOR_MIN} or newer") { Pill("Update", warn) }
+                is PluginChecks.Verdict.TooOld -> StatusRow(Icons.Default.Timer, warn, "Hall Monitor plugin ${verdict.version}", "This app needs ${PluginChecks.HALL_MONITOR_MIN} or newer") { Pill("Update", warn) }
                 is PluginChecks.Verdict.Fine -> StatusRow(Icons.Default.Timer, ok, "Hall Monitor ${verdict.version}", "Works with this app") { Pill("OK", ok) }
             }
             val smart = PluginChecks.smartLists(plugins)
             if (smart == null) StatusRow(Icons.AutoMirrored.Filled.PlaylistPlay, warn, "SmartLists", "Not installed") { Pill("Missing", warn) }
-            else StatusRow(Icons.AutoMirrored.Filled.PlaylistPlay, ok, "SmartLists ${smart.version}", "Works with this app") { Pill("OK", ok) }
+            else StatusRow(Icons.AutoMirrored.Filled.PlaylistPlay, ok, "Smart Lists plugin ${smart.version}", "Works with this app") { Pill("OK", ok) }
             snapshot.pluginUpdates?.let { updates ->
                 if (updates.isEmpty()) StatusRow(Icons.Default.SystemUpdate, ok, "No updates in Emby's catalog")
                 else StatusRow(Icons.Default.SystemUpdate, warn, "${updates.size} update${if (updates.size == 1) "" else "s"} in Emby's catalog", names(updates))

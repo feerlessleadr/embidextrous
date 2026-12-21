@@ -18,6 +18,7 @@ object NotifCatalog {
         const val HM_OUTSIDE_HOURS = "HallMonitor.StoppedOutsideHours"
         const val HM_STARTED = "HallMonitor.StartedWatching"
         const val HM_EXTRA_TIME = "HallMonitor.ExtraTimeAdded"
+        const val HM_LIMIT_OFF = "HallMonitor.LimitOffToday"
         const val HM_CONNECTION = "HallMonitor.ConnectionProblem"
         const val HM_SUMMARY = "HallMonitor.DailySummary"
         const val LM_NEEDS_REVIEW = "LabelMaker.NeedsReview"
@@ -84,6 +85,11 @@ object NotifCatalog {
             Ids.HM_EXTRA_TIME, NotifService.HallMonitor, "Time was added or taken away",
             "Sent when someone's extra time changes, and says why: a chore marked done in Home Assistant, or a parent adding or taking away time. With an older Hall Monitor plugin it only reports added time, without the reason.",
             defaultOn = false, lockScreenText = "Extra time was added. Unlock to see who.", opensTab = "watching/hall", perUser = true,
+        ),
+        EventSpec(
+            Ids.HM_LIMIT_OFF, NotifService.HallMonitor, "A limit was turned off or on",
+            "Sent when someone's limit is turned off for the rest of the day, or turned back on, from any phone or the dashboard.",
+            defaultOn = true, lockScreenText = "A limit was changed. Unlock to see who.", opensTab = "watching/hall", perUser = true,
         ),
         EventSpec(
             Ids.HM_CONNECTION, NotifService.HallMonitor, "Hall Monitor cannot be reached",

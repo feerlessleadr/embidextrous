@@ -113,6 +113,15 @@ object PluginChecks {
         return if (compareVersions(p.version, HALL_MONITOR_MIN) < 0) Verdict.TooOld(p.version) else Verdict.Fine(p.version)
     }
 
+    /** True when something about the plugins needs a person: a missing or old plugin, catalog updates, or GitHub updates or failures. */
+    fun needsAttention(s: ServerSnapshot): Boolean {
+        val plugins = s.plugins ?: return false
+        if (hallMonitor(plugins) !is Verdict.Fine || smartLists(plugins) == null) return true
+        if (!s.pluginUpdates.isNullOrEmpty()) return true
+        val gh = s.github?.status?.counts
+        return gh != null && (gh.failed > 0 || gh.updateAvailable > 0 || gh.updateWaiting > 0)
+    }
+
     fun smartLists(plugins: List<InstalledPlugin>): InstalledPlugin? = plugins.firstOrNull { it.name == "SmartLists" }
 
     /** Compares dotted numeric versions component by component; a missing component counts as 0 and a non-number as 0. */

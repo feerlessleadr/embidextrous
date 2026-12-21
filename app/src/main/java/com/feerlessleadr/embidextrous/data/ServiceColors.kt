@@ -3,10 +3,10 @@ package com.feerlessleadr.embidextrous.data
 /** The services the app is organised around. Each has its own colour (changeable in Settings) that tints its screens and its place in the navigation. */
 enum class Service(val key: String, val label: String, val default: PluginHue) {
     Home("home", "Home", PluginHue.Sky),
-    Watching("watching", "Watching", PluginHue.Amber),
+    Watching("watching", "Hall Monitor", PluginHue.Amber),
     HallPass("hallpass", "Hall Pass", PluginHue.Pink),
     LabelMaker("labelmaker", "Label Maker", PluginHue.Teal),
-    SmartLists("smartlists", "Smart lists", PluginHue.Violet),
+    SmartLists("smartlists", "Smart Lists", PluginHue.Violet),
     Server("server", "Server", PluginHue.Blue),
     ;
 

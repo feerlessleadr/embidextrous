@@ -27,10 +27,12 @@ import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -46,7 +48,10 @@ import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.feerlessleadr.embidextrous.data.INFINITY
 import com.feerlessleadr.embidextrous.data.UserCard
+import com.feerlessleadr.embidextrous.data.friendlyWhen
+import com.feerlessleadr.embidextrous.data.limitView
 import com.feerlessleadr.embidextrous.data.UserStatus
 import com.feerlessleadr.embidextrous.data.WatchText
 import com.feerlessleadr.embidextrous.ui.Brand
@@ -143,16 +148,6 @@ internal fun StatusCard(attention: List<Attention>, watchingCount: Int, loaded: 
 
 @Composable
 private fun AttentionRow(item: Attention, onAdd: (UserStatus) -> Unit, onOpenSettings: () -> Unit, onSuspend: (UserStatus) -> Unit) {
-    var confirm by remember { androidx.compose.runtime.mutableStateOf<UserStatus?>(null) }
-    confirm?.let { u ->
-        androidx.compose.material3.AlertDialog(
-            onDismissRequest = { confirm = null },
-            title = { Text("Turn off limit for today?") },
-            text = { Text(com.feerlessleadr.embidextrous.data.SuspendText.confirmOff(u.username)) },
-            confirmButton = { androidx.compose.material3.TextButton(onClick = { confirm = null; onSuspend(u) }) { Text("Turn off") } },
-            dismissButton = { androidx.compose.material3.TextButton(onClick = { confirm = null }) { Text("Cancel") } },
-        )
-    }
     val accent = accentOnDark()
     Row(
         Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.1f)).padding(start = 14.dp, top = 8.dp, bottom = 8.dp, end = 8.dp),
@@ -170,56 +165,10 @@ private fun AttentionRow(item: Attention, onAdd: (UserStatus) -> Unit, onOpenSet
         when (item) {
             Attention.NeedsKey, is Attention.KeyRefused -> Button(onClick = onOpenSettings, colors = colors) { Text("Settings", fontWeight = FontWeight.Bold) }
             is Attention.AtLimit -> {
-                if (item.user.supportsSuspend) OutlinedButton(onClick = { confirm = item.user }) { Text("Limit off", color = MaterialTheme.colorScheme.onPrimaryContainer) }
+                if (item.user.supportsSuspend) OutlinedButton(onClick = { onSuspend(item.user) }) { Text("Limit off", color = MaterialTheme.colorScheme.onPrimaryContainer) }
                 Button(onClick = { onAdd(item.user) }, colors = colors) { Text("+$QUICK_ADD min", fontWeight = FontWeight.Bold) }
             }
             is Attention.Offline -> Unit
-        }
-    }
-}
-
-/** Someone who is playing right now: what, how long they have left, and the two actions a parent reaches for. */
-@Composable
-internal fun WatchingNowCard(
-    card: UserCard,
-    nowMs: Long,
-    loadAvatar: suspend (String) -> android.graphics.Bitmap?,
-    loadPoster: suspend (String) -> android.graphics.Bitmap?,
-    onAdd: () -> Unit,
-    onStop: () -> Unit,
-) {
-    val status = card.status
-    val np = status.nowPlaying
-    val remaining = card.remainingNow(nowMs)
-    val ok = okColor()
-    HairlineCard(Modifier.fillMaxWidth()) {
-        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Box(Modifier.size(8.dp).clip(CircleShape).background(ok))
-                Pill(if (np?.isPaused == true) "Paused" else "Watching now", ok)
-            }
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                if (np != null) Poster(np.itemId, np.itemName, loadPoster)
-                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Avatar(status.userId, status.username, loadAvatar)
-                        Text(status.username, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                    }
-                    if (np != null) {
-                        Text(np.itemName.ifEmpty { "Playing" }, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Bold)
-                        Text("${np.client.ifEmpty { "Unknown" }} · ${np.deviceName.ifEmpty { "Device" }}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    }
-                    Text(
-                        if (remaining < 0) "No time limit" else if (remaining <= 0) "No time left" else "${WatchText.durationLeft(remaining)} left",
-                        style = MaterialTheme.typography.titleSmall,
-                        color = if (remaining in 0.0..300.0) warnColor() else MaterialTheme.colorScheme.onSurface,
-                    )
-                }
-            }
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                Button(onClick = onAdd, modifier = Modifier.weight(1f)) { Text("+$QUICK_ADD min") }
-                OutlinedButton(onClick = onStop, modifier = Modifier.weight(1f)) { Text("Stop stream") }
-            }
         }
     }
 }
@@ -243,7 +192,14 @@ internal fun TimeRing(fraction: Float, color: Color, content: @Composable () -> 
 
 /** One row per limited user: picture in a ring of time left, name and state, time left, this week's total. Tapping opens the full card. */
 @Composable
-internal fun KidsCard(cards: List<UserCard>, nowMs: Long, loadAvatar: suspend (String) -> android.graphics.Bitmap?, onOpen: () -> Unit) {
+internal fun KidsCard(
+    cards: List<UserCard>,
+    nowMs: Long,
+    loadAvatar: suspend (String) -> android.graphics.Bitmap?,
+    onOpen: () -> Unit,
+    onAdd: (UserStatus) -> Unit,
+    onStop: (UserStatus, String) -> Unit,
+) {
     val now = Instant.ofEpochMilli(nowMs)
     val ok = okColor()
     val warn = warnColor()
@@ -256,10 +212,11 @@ internal fun KidsCard(cards: List<UserCard>, nowMs: Long, loadAvatar: suspend (S
                 val timeout = s.activeTimeOutEnd(now)
                 val remaining = card.remainingNow(nowMs)
                 val reason = s.block(now)
+                val off = limitView(s, remaining, now).offUntil
                 val (state, stateColor) = when {
                     !s.enabled -> "Limit switched off" to quiet
                     timeout != null -> "Timed out until ${DateTimeFormatter.ofLocalizedTime(FormatStyle.SHORT).withZone(ZoneId.systemDefault()).format(timeout)}" to bad
-                    reason == "TimeLimitExceeded" -> "Limit reached" to bad
+                    reason == "TimeLimitExceeded" && off == null -> "Limit reached" to bad
                     reason == "OutsideTimeWindow" -> "Outside allowed hours" to warn
                     card.paused -> "Paused" to warn
                     card.playing -> "Watching now" to ok
@@ -267,8 +224,9 @@ internal fun KidsCard(cards: List<UserCard>, nowMs: Long, loadAvatar: suspend (S
                 }
                 val limited = s.enabled && remaining >= 0
                 val allowed = s.allowedSeconds
-                val fraction = if (!limited) 1f else if (allowed > 0) (remaining / allowed).toFloat() else 0f
+                val fraction = if (!limited || off != null) 1f else if (allowed > 0) (remaining / allowed).toFloat() else 0f
                 val ringColor = when {
+                    off != null -> MaterialTheme.colorScheme.primary
                     !limited -> quiet.copy(alpha = 0.45f)
                     remaining <= 0 -> bad
                     remaining < 300 -> warn
@@ -285,9 +243,20 @@ internal fun KidsCard(cards: List<UserCard>, nowMs: Long, loadAvatar: suspend (S
                         } else if (s.secondsWatchedWeekly > 0) {
                             Text("This week: ${WatchText.duration(s.secondsWatchedWeekly)}", style = MaterialTheme.typography.bodySmall, color = quiet)
                         }
+                        val np = s.nowPlaying
+                        if (card.playing && np != null) Text("\u25B6 ${np.itemName.ifEmpty { "Playing" }}", style = MaterialTheme.typography.bodySmall, color = ok, maxLines = 1)
+                        if ((s.enabled && limited && off == null) || card.playing) {
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                if (s.enabled && limited && off == null) FilledTonalButton(onClick = { onAdd(s) }, contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 12.dp)) { Text("+$QUICK_ADD min") }
+                                if (card.playing) OutlinedButton(onClick = { onStop(s, np?.itemName.orEmpty()) }, contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 12.dp)) { Text("Stop") }
+                            }
+                        }
                     }
                     Column(horizontalAlignment = Alignment.End) {
-                        if (!limited) {
+                        if (off != null) {
+                            Text(INFINITY, style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
+                            Text("until ${friendlyWhen(off, now)}", style = MaterialTheme.typography.bodySmall, color = quiet)
+                        } else if (!limited) {
                             Text("No limit", style = MaterialTheme.typography.bodyMedium, color = quiet)
                         } else {
                             Text(
@@ -306,49 +275,27 @@ internal fun KidsCard(cards: List<UserCard>, nowMs: Long, loadAvatar: suspend (S
     }
 }
 
-/** Bedtime: stop everyone for a while. Always asks first (the dialog) and can be undone. */
-@Composable
-internal fun BedtimeCard(anyTimedOut: Boolean, onBedtime: () -> Unit, onEndTimeOuts: () -> Unit) {
-    val accent = accentOnDark()
-    Box(
-        Modifier
-            .fillMaxWidth()
-            .tintedSurface(RoundedCornerShape(20.dp))
-            .drawBehind {
-                drawCircle(accent.copy(alpha = 0.11f), radius = size.height * 0.8f, center = Offset(size.width * 0.92f, size.height * 0.05f))
-            },
-    ) {
-        Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                IconBadge(Icons.Default.Bedtime, accentOnDark(), size = 44.dp)
-                Text("Bedtime", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onPrimaryContainer)
-            }
-            Text(
-                "Stops playback and blocks watching for the people you choose, for an hour or until the morning.",
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.8f),
-            )
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                Button(
-                    onClick = onBedtime,
-                    colors = ButtonDefaults.buttonColors(containerColor = accent, contentColor = onAccent(accent)),
-                    modifier = Modifier.weight(1f),
-                ) { Text("Bedtime…", fontWeight = FontWeight.Bold) }
-                if (anyTimedOut) {
-                    OutlinedButton(
-                        onClick = onEndTimeOuts,
-                        colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.onPrimaryContainer),
-                        border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.8f)),
-                        modifier = Modifier.weight(1f),
-                    ) { Text("End time-outs") }
-                }
-            }
-        }
-    }
-}
-
 /** Icons for the section headings used by the screen. */
 internal object HomeIcons {
     val Watching = Icons.Default.PlayCircle
     val Kids = Icons.Default.Group
+}
+
+/** Label Maker on Home: only when it has something to say (albums to review, failed albums, or paused). Otherwise it stays out of the way. */
+@Composable
+fun LabelMakerCard(vm: com.feerlessleadr.embidextrous.labelmaker.LabelMakerViewModel, onOpen: () -> Unit) {
+    val state by vm.state.collectAsStateWithLifecycle()
+    val status = state.takeIf { it.gate is com.feerlessleadr.embidextrous.data.LmGate.Ready }?.status ?: return
+    val review = status.count("NeedsReview")
+    val failed = status.count("Failed")
+    if (review == 0 && failed == 0 && !status.paused && !status.musicBrainzTrouble) return
+    HairlineCard(Modifier.fillMaxWidth().clickable(onClick = onOpen)) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Text("Label Maker", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+            if (review > 0) Text("$review ${if (review == 1) "album" else "albums"} to review")
+            if (failed > 0) Text("$failed ${if (failed == 1) "album" else "albums"} failed", color = MaterialTheme.colorScheme.error)
+            if (status.musicBrainzTrouble) Text("MusicBrainz is having trouble", color = warnColor())
+            if (status.paused) Text("Paused", color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+    }
 }

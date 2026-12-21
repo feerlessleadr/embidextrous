@@ -21,7 +21,7 @@ enum class NotifService(
     LabelMaker("Label Maker", "music-ingest", "Music ingest (Label Maker)", needsAdmin = true, apiBase = "/emby/LabelMaker", eventsName = "LabelMaker"),
     PluginManager("Plugin manager", "plugin-updates", "Plugin updates", needsAdmin = true, apiBase = "/emby/Plugins/GitHubRepoPluginInstall", eventsName = "GitHubRepoPluginInstall"),
     HallPass("Hall Pass", "hall-pass", "Explicit music (Hall Pass)", needsAdmin = true, apiBase = "/emby/HallPass", eventsName = "HallPass"),
-    SmartLists("Smart lists", "smart-lists", "Smart lists", needsAdmin = true, apiBase = "/emby/Plugins/SmartLists", eventsName = "SmartLists"),
+    SmartLists("Smart Lists", "smart-lists", "Smart Lists", needsAdmin = true, apiBase = "/emby/Plugins/SmartLists", eventsName = "SmartLists"),
     Tracearr("Tracearr", "tracearr", "Tracearr", needsAdmin = true),
     Server("Emby server", "server", "Emby server", needsAdmin = true),
     ;

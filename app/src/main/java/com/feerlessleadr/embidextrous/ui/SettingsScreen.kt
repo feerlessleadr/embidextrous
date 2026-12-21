@@ -95,6 +95,24 @@ fun SettingsScreen(container: AppContainer, onBackups: () -> Unit, onNotificatio
         },
     ) { padding ->
         Column(Modifier.padding(padding).fillMaxSize().verticalScroll(rememberScrollState()).padding(12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            SettingsCard("Account", Icons.Default.Person, MaterialTheme.colorScheme.primary) {
+                Text(session?.userName.orEmpty(), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                Pill(
+                    if (session?.isAdministrator == true) "Administrator: every tool" else "Regular account: Hall Monitor only",
+                    if (session?.isAdministrator == true) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.primary,
+                )
+                Text(session?.serverUrl.orEmpty(), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                OutlinedButton(onClick = container::signOut, modifier = Modifier.padding(top = 6.dp)) {
+                    Icon(Icons.AutoMirrored.Filled.Logout, contentDescription = null)
+                    Text("  Sign out")
+                }
+                Text(
+                    "Signing out ends this session on the server and removes the access token from this phone. If the server cannot be reached, you can revoke this device in Emby (Dashboard, Devices).",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+
             SettingsCard("Appearance", Icons.Default.Palette, MaterialTheme.colorScheme.primary) {
                 ThemeMode.entries.forEach { mode ->
                     Row(
@@ -138,25 +156,14 @@ fun SettingsScreen(container: AppContainer, onBackups: () -> Unit, onNotificatio
                 ProfileSection(container)
             }
 
-            Card(Modifier.fillMaxWidth().clickable(onClick = onNotifications), shape = RoundedCornerShape(24.dp)) {
-                Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
-                    IconBadge(Icons.Default.Notifications, MaterialTheme.colorScheme.primary, size = 40.dp)
-                    Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
-                        Text("Notifications", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                        Text("Choose which alerts each service sends to this phone, and when.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    }
-                    Icon(Icons.Default.ChevronRight, contentDescription = null)
-                }
-            }
-
             HallMonitorKeySection(container)
             com.feerlessleadr.embidextrous.watching.TracearrConnectionCard(container, showTitle = true)
 
             val profile by container.settings.profile.collectAsStateWithLifecycle()
             val customSmartLists by container.settings.customSmartLists.collectAsStateWithLifecycle()
             if (Profiles.showsSmartLists(profile, session?.isAdministrator == true, customSmartLists)) {
-                SettingsCard("Smart lists", Icons.AutoMirrored.Filled.PlaylistPlay, MaterialTheme.colorScheme.primary) {
-                    Text("Overview", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                SettingsCard("Smart Lists", Icons.AutoMirrored.Filled.PlaylistPlay, MaterialTheme.colorScheme.primary) {
+                    Text("Size of the Smart Lists overview", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     Density.entries.forEach { d ->
                         Row(Modifier.fillMaxWidth().clickable { container.settings.setDensity(d) }, verticalAlignment = Alignment.CenterVertically) {
                             RadioButton(selected = density == d, onClick = { container.settings.setDensity(d) })
@@ -175,22 +182,15 @@ fun SettingsScreen(container: AppContainer, onBackups: () -> Unit, onNotificatio
                 }
             }
 
-            SettingsCard("Account", Icons.Default.Person, MaterialTheme.colorScheme.primary) {
-                Text(session?.userName.orEmpty(), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-                Pill(
-                    if (session?.isAdministrator == true) "Administrator: every tool" else "Regular account: Hall Monitor only",
-                    if (session?.isAdministrator == true) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.primary,
-                )
-                Text(session?.serverUrl.orEmpty(), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                OutlinedButton(onClick = container::signOut, modifier = Modifier.padding(top = 6.dp)) {
-                    Icon(Icons.AutoMirrored.Filled.Logout, contentDescription = null)
-                    Text("  Sign out")
+            Card(Modifier.fillMaxWidth().clickable(onClick = onNotifications), shape = RoundedCornerShape(24.dp)) {
+                Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+                    IconBadge(Icons.Default.Notifications, MaterialTheme.colorScheme.primary, size = 40.dp)
+                    Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
+                        Text("Notifications", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                        Text("Choose which alerts each service sends to this phone, and when.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    Icon(Icons.Default.ChevronRight, contentDescription = null)
                 }
-                Text(
-                    "Signing out ends this session on the server and removes the access token from this phone. If the server cannot be reached, you can revoke this device in Emby (Dashboard, Devices).",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
             }
 
             SettingsCard("About", Icons.Default.Info, MaterialTheme.colorScheme.primary) {

@@ -1,4 +1,4 @@
-﻿package com.feerlessleadr.embidextrous
+package com.feerlessleadr.embidextrous
 
 import android.graphics.Color
 import android.os.Bundle
@@ -51,7 +51,15 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
+import androidx.compose.material.icons.filled.Backup
+import androidx.compose.material.icons.filled.Devices
+import androidx.compose.material.icons.filled.Folder
+import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Home
+import androidx.compose.material.icons.filled.Insights
+import androidx.compose.material.icons.filled.Notifications
+import androidx.compose.material.icons.filled.PlayCircle
+import androidx.compose.material.icons.filled.Schedule
 import com.feerlessleadr.embidextrous.data.AppProfile
 import com.feerlessleadr.embidextrous.data.Profiles
 import com.feerlessleadr.embidextrous.data.Session
@@ -189,10 +197,18 @@ private fun SignedIn(container: AppContainer, session: Session) {
     val libraryService = when (librarySection) { "hallpass" -> Service.HallPass; "labelmaker" -> Service.LabelMaker; else -> Service.SmartLists }
     val tabs = buildList {
         add(NavTab(ROUTE_HOME, "Home", Icons.Filled.Home, Service.Home))
-        add(NavTab(ROUTE_WATCHING, "Watching", Icons.Filled.Visibility, Service.Watching))
+        add(NavTab(ROUTE_WATCHING, "Hall Monitor", Icons.Filled.Visibility, Service.Watching))
         if (smartLists) add(NavTab(ROUTE_LIBRARY, "Library", Icons.Filled.VideoLibrary, libraryService))
         if (adminCards) add(NavTab(ROUTE_SERVER, "Server", Icons.Filled.Dns, Service.Server))
     }
+    // The music tools are read once the person is signed in (not when their tab is opened), so the Right now panel always knows their state.
+    LaunchedEffect(token, smartLists) {
+        if (smartLists) {
+            labelMakerVm.load()
+            hallPassVm.load()
+        }
+    }
+    LaunchedEffect(token, smartLists) { if (smartLists) labelMakerVm.live() }
     val entry by nav.currentBackStackEntryAsState()
     val route = entry?.destination?.route
     val showBar = tabs.any { it.route == route }
@@ -241,23 +257,30 @@ private fun SignedIn(container: AppContainer, session: Session) {
         else -> if (route?.startsWith("editor") == true) Service.SmartLists else Service.Home
     }
     val title = when (route) {
-        ROUTE_WATCHING -> "Watching"
+        ROUTE_WATCHING -> "Hall Monitor"
         ROUTE_LIBRARY -> "Library"
         ROUTE_SERVER -> "Server"
         else -> "Home"
     }
     val drawerItems = buildList {
-        add(DrawerItem("Dashboard", Icons.Filled.Home, Service.Home, route == ROUTE_HOME) { goTo(ROUTE_HOME) })
-        add(DrawerItem("Watching", Icons.Filled.Visibility, Service.Watching, route == ROUTE_WATCHING) { goToTab(ROUTE_WATCHING, "hall") })
+        add(DrawerItem("Home", Icons.Filled.Home, Service.Home, route == ROUTE_HOME) { goTo(ROUTE_HOME) })
+        add(DrawerItem("Hall Monitor", Icons.Filled.Visibility, Service.Watching, route == ROUTE_WATCHING && watchingSection != "tracearr", section = "Family") { goToTab(ROUTE_WATCHING, "hall") })
+        add(DrawerItem("Tracearr", Icons.Filled.Insights, Service.Watching, route == ROUTE_WATCHING && watchingSection == "tracearr") { goToTab(ROUTE_WATCHING, "tracearr") })
         if (smartLists) {
             add(DrawerItem("Hall Pass", Icons.Filled.Timer, Service.HallPass, route == ROUTE_LIBRARY && librarySection == "hallpass") { goToTab(ROUTE_LIBRARY, "hallpass") })
+            add(DrawerItem("Smart Lists", Icons.Filled.VideoLibrary, Service.SmartLists, route == ROUTE_LIBRARY && librarySection == "lists", section = "Library") { goToTab(ROUTE_LIBRARY, "lists") })
             add(DrawerItem("Label Maker", Icons.Filled.Sell, Service.LabelMaker, route == ROUTE_LIBRARY && librarySection == "labelmaker") { goToTab(ROUTE_LIBRARY, "labelmaker") })
-            add(DrawerItem("Smart lists", Icons.Filled.VideoLibrary, Service.SmartLists, route == ROUTE_LIBRARY && librarySection !in listOf("hallpass", "labelmaker")) { goToTab(ROUTE_LIBRARY, "lists") })
+            add(DrawerItem("Libraries", Icons.Filled.Folder, Service.SmartLists, route == ROUTE_LIBRARY && librarySection == "libraries") { goToTab(ROUTE_LIBRARY, "libraries") })
         }
         if (adminCards) {
-            add(DrawerItem("Server", Icons.Filled.Dns, Service.Server, route == ROUTE_SERVER && serverSection != "plugins") { goToTab(ROUTE_SERVER, "live") })
+            add(DrawerItem("Sessions", Icons.Filled.PlayCircle, Service.Server, route == ROUTE_SERVER && serverSection == "live", section = "Server") { goToTab(ROUTE_SERVER, "live") })
+            add(DrawerItem("Tasks", Icons.Filled.Schedule, Service.Server, route == ROUTE_SERVER && serverSection == "tasks") { goToTab(ROUTE_SERVER, "tasks") })
+            add(DrawerItem("Activity log", Icons.Filled.History, Service.Server, route == ROUTE_SERVER && serverSection == "activity") { goToTab(ROUTE_SERVER, "activity") })
+            add(DrawerItem("Devices", Icons.Filled.Devices, Service.Server, route == ROUTE_SERVER && serverSection == "devices") { goToTab(ROUTE_SERVER, "devices") })
             add(DrawerItem("Plugins", Icons.Filled.Extension, Service.Server, route == ROUTE_SERVER && serverSection == "plugins") { goToTab(ROUTE_SERVER, "plugins") })
         }
+        add(DrawerItem("Notifications", Icons.Filled.Notifications, Service.Home, route?.startsWith("notifications") == true, section = "App") { nav.navigate("notifications") })
+        if (smartLists) add(DrawerItem("Backups", Icons.Filled.Backup, Service.SmartLists, route == "backups") { nav.navigate("backups") })
     }
     SectionTheme(service) {
     AppShell(
@@ -271,7 +294,15 @@ private fun SignedIn(container: AppContainer, session: Session) {
         userLine = session.userName,
         onSettings = { goTo(ROUTE_SETTINGS) },
         settingsSelected = route == ROUTE_SETTINGS,
-        panel = { LivePanel(watchVm, if (smartLists) labelMakerVm else null) },
+        panel = { close ->
+            LivePanel(
+                watchVm,
+                if (smartLists) labelMakerVm else null,
+                if (smartLists) hallPassVm else null,
+                onOpen = { group, tab -> goToTab(if (group == "library") ROUTE_LIBRARY else ROUTE_WATCHING, tab) },
+                close = close,
+            )
+        },
     ) { padding ->
         NavHost(
             navController = nav,
@@ -285,6 +316,8 @@ private fun SignedIn(container: AppContainer, session: Session) {
                     layout = homeLayout,
                     onCustomise = { nav.navigate("customise-home") },
                     onOpenWatching = { goToTab(ROUTE_WATCHING, "hall") },
+                    labelMaker = if (smartLists) labelMakerVm else null,
+                    onOpenLabelMaker = { goToTab(ROUTE_LIBRARY, "labelmaker") },
                     onOpenSettings = { goTo(ROUTE_SETTINGS) },
                 )
             }
@@ -294,8 +327,8 @@ private fun SignedIn(container: AppContainer, session: Session) {
             composable(ROUTE_WATCHING) {
                 GroupTabs(
                     tabs = buildList {
-                        add(SubTab("hall", "Hall Monitor") { HallMonitorScreen(watchVm) })
-                        add(SubTab("tracearr", "Activity") { TracearrTab(tracearrVm, container) })
+                        add(SubTab("hall", "Users") { HallMonitorScreen(watchVm) })
+                        add(SubTab("tracearr", "Tracearr") { TracearrTab(tracearrVm, container) })
                     },
                     selectedKey = watchingSection,
                     onSelect = { watchingSection = it },
@@ -308,7 +341,7 @@ private fun SignedIn(container: AppContainer, session: Session) {
                     GroupTabs(
                         tabs = buildList {
                             add(
-                                SubTab("lists", "Smart lists") {
+                                SubTab("lists", "Smart Lists") {
                                     SmartListsTab(container) {
                                         ListsScreen(
                                             vm = listsVm,
@@ -333,9 +366,9 @@ private fun SignedIn(container: AppContainer, session: Session) {
             composable(ROUTE_SERVER) {
                 GroupTabs(
                     tabs = buildList {
-                        add(SubTab("live", "Live") { LiveScreen(toolsVm) })
+                        add(SubTab("live", "Sessions") { LiveScreen(toolsVm) })
                         add(SubTab("tasks", "Tasks") { TasksScreen(toolsVm) })
-                        add(SubTab("activity", "Activity") { ActivityScreen(toolsVm) })
+                        add(SubTab("activity", "Activity log") { ActivityScreen(toolsVm) })
                         add(SubTab("devices", "Devices") { DevicesScreen(toolsVm, thisDeviceId = container.deviceId()) })
                         add(SubTab("plugins", "Plugins") { PluginManagerTab(pluginVm, adminVm) })
                     },
@@ -397,6 +430,6 @@ private fun SmartListsTab(container: AppContainer, content: @Composable () -> Un
 @Composable
 private fun NotForRegularAccounts() {
     Box(Modifier.fillMaxSize().padding(24.dp), contentAlignment = Alignment.Center) {
-        Text("Smart lists need an Emby administrator account.", style = MaterialTheme.typography.bodyLarge)
+        Text("Smart Lists need an Emby administrator account.", style = MaterialTheme.typography.bodyLarge)
     }
 }

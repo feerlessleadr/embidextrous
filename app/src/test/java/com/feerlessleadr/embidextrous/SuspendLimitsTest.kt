@@ -69,14 +69,6 @@ class SuspendLimitsTest {
     }
 
     @Test
-    fun chipShowsTimeOrWeekdayAndTime() {
-        val zone = ZoneId.of("UTC")
-        assertEquals("Limit off until", SuspendText.chip(Instant.parse("2026-10-10T20:00:00Z"), now, zone).substring(0, 15))
-        assertFalse(SuspendText.chip(Instant.parse("2026-10-10T20:00:00Z"), now, zone).contains("Sun"))
-        assertTrue(SuspendText.chip(Instant.parse("2026-10-11T04:00:00Z"), now, zone).contains("Sun"))
-    }
-
-    @Test
     fun percentAlertsStayQuietWhileSuspended() {
         val on = row(""","ApiLevel":8,"LimitsSuspendedUntil":"2099-01-01T00:00:00Z"""")
         val off = row(""","ApiLevel":8""")

@@ -29,7 +29,7 @@ class HallMonitorEngine(private val zone: ZoneId = ZoneId.systemDefault()) {
     private var problemFired = false
     private var lastLinkTrouble = false
 
-    private data class Seen(val timedOut: Boolean, val playing: Boolean, val block: String, val creditSeconds: Double, val changeId: Long)
+    private data class Seen(val timedOut: Boolean, val playing: Boolean, val block: String, val creditSeconds: Double, val changeId: Long, val limitOff: Boolean = false)
 
     @Synchronized
     fun update(
@@ -95,7 +95,7 @@ class HallMonitorEngine(private val zone: ZoneId = ZoneId.systemDefault()) {
             val newestChange = user.recentTimeChanges?.maxOfOrNull { it.id }
             val knownChange = previous[user.userId]?.changeId
             val changeId = if (newestChange != null) maxOf(newestChange, knownChange ?: newestChange) else knownChange ?: 0L
-            val seen = Seen(end != null, user.nowPlaying != null, user.block(now), user.creditSecondsDaily, changeId)
+            val seen = Seen(end != null, user.nowPlaying != null, user.block(now), user.creditSecondsDaily, changeId, user.limitsSuspended(now))
             val before = previous.put(user.userId, seen)
             if (before == null || firstLook) continue
             if (!before.timedOut && seen.timedOut) {
@@ -107,6 +107,13 @@ class HallMonitorEngine(private val zone: ZoneId = ZoneId.systemDefault()) {
             }
             if (before.playing && seen.block == "OutsideTimeWindow" && before.block != "OutsideTimeWindow") {
                 fire(deliveries, rulesFor(NotifCatalog.Ids.HM_OUTSIDE_HOURS), user, NotifCatalog.Ids.HM_OUTSIDE_HOURS, "hours|${user.userId}", "$name was stopped", "The allowed viewing hours ended.")
+            }
+            if (!before.limitOff && seen.limitOff) {
+                val until = user.suspendedUntil(now)?.let { " until ${com.feerlessleadr.embidextrous.data.friendlyWhen(it, now, zone)}" }.orEmpty()
+                fire(deliveries, rulesFor(NotifCatalog.Ids.HM_LIMIT_OFF), user, NotifCatalog.Ids.HM_LIMIT_OFF, "limitoff|${user.userId}", "$name's limit was turned off", "No limit$until.")
+            }
+            if (before.limitOff && !seen.limitOff) {
+                fire(deliveries, rulesFor(NotifCatalog.Ids.HM_LIMIT_OFF), user, NotifCatalog.Ids.HM_LIMIT_OFF, "limitoff|${user.userId}", "$name's limit is back on", "Their time limit applies again.")
             }
             if (!before.playing && seen.playing) {
                 val np = user.nowPlaying

@@ -32,9 +32,10 @@ class HallMonitorEngineTest {
         credit: Double = 0.0,
         watched: Double = 0.0,
         changes: List<TimeChange>? = null,
+        limitsOffUntil: String? = null,
     ) = UserStatus(
         userId = id, username = name, isEnabled = true, blockReason = block, timeOutUntil = timeOutUntil, creditSecondsDaily = credit,
-        secondsWatchedDaily = watched, secondsRemaining = 3600.0, limitingAllowedSeconds = 7200.0, limitingPeriod = "Daily", apiLevel = if (changes != null) 7 else 4, recentTimeChanges = changes,
+        secondsWatchedDaily = watched, secondsRemaining = 3600.0, limitingAllowedSeconds = 7200.0, limitsSuspendedUntil = limitsOffUntil, limitingPeriod = "Daily", apiLevel = if (changes != null) 7 else 4, recentTimeChanges = changes,
         nowPlaying = if (playing) NowPlaying(itemName = "Bluey", deviceName = "Tablet") else null,
     )
 
@@ -43,6 +44,18 @@ class HallMonitorEngineTest {
     private fun run(rules: List<NotifRule>, c: List<UserCard>, link: Link = Link.LIVE, atMs: Long = t0, state: Map<String, String> = emptyMap()) =
         engine.update(rules, c, link, atMs, state)
 
+    @Test
+    fun aLimitBeingTurnedOffAndBackOnIsAnnouncedAfterTheFirstLook() {
+        val rules = listOf(rule(NotifCatalog.Ids.HM_LIMIT_OFF))
+        val off = "2026-10-15T08:00:00Z"
+        assertTrue(run(rules, cards(user())).deliveries.isEmpty())
+        val turnedOff = run(rules, cards(user(limitsOffUntil = off))).deliveries.single()
+        assertEquals("Alex's limit was turned off", turnedOff.title)
+        assertTrue(run(rules, cards(user(limitsOffUntil = off))).deliveries.isEmpty())
+        assertEquals("Alex's limit is back on", run(rules, cards(user())).deliveries.single().title)
+        // With the rule switched off nothing is sent.
+        assertTrue(run(emptyList(), cards(user(limitsOffUntil = off))).deliveries.isEmpty())
+    }
     @Test
     fun aTimeOutStartingAndEndingAreEachAnnouncedAfterTheFirstLook() {
         val rules = listOf(rule(NotifCatalog.Ids.HM_TIMEOUT_STARTED), rule(NotifCatalog.Ids.HM_TIMEOUT_ENDED))

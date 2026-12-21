@@ -35,33 +35,36 @@ class AdminHomeTest {
 
     @Test fun aPhoneWithoutAdministratorCardsNeverSeesThem() {
         val parent = HomeCard.availableFor(administrator = false)
-        assertEquals(listOf(HomeCard.WatchingNow, HomeCard.Kids, HomeCard.Bedtime), HomeLayout().visible(parent))
+        assertEquals(listOf(HomeCard.HallMonitor), HomeLayout().visible(parent))
     }
 
     @Test fun hidingAndMovingWork() {
         val all = HomeCard.availableFor(true)
-        val layout = HomeLayout().toggled(HomeCard.Kids).moved(HomeCard.Bedtime, -1, all)
-        assertFalse(HomeCard.Kids in layout.visible(all))
-        val shown = layout.visible(all)
-        assertTrue(shown.indexOf(HomeCard.Bedtime) < shown.indexOf(HomeCard.WatchingNow) + 2)
-        assertEquals(HomeCard.Bedtime, layout.configurable(all)[1])
-        assertEquals(layout, layout.toggled(HomeCard.Kids).toggled(HomeCard.Kids))
+        val layout = HomeLayout().toggled(HomeCard.Server).moved(HomeCard.Plugins, -1, all)
+        assertFalse(HomeCard.Server in layout.visible(all))
+        assertEquals(HomeCard.Plugins, layout.configurable(all)[HomeCard.entries.size - 2])
+        assertEquals(layout, layout.toggled(HomeCard.Server).toggled(HomeCard.Server))
     }
 
     @Test fun movingPastTheEndsChangesNothing() {
         val all = HomeCard.availableFor(true)
         val layout = HomeLayout()
-        assertEquals(layout, layout.moved(HomeCard.WatchingNow, -1, all))
+        assertEquals(layout, layout.moved(HomeCard.HallMonitor, -1, all))
         assertEquals(layout, layout.moved(HomeCard.Plugins, 1, all))
     }
 
-    @Test fun movingSkipsCardsThisPhoneCannotUse() {
-        val parent = HomeCard.availableFor(false)
-        // Kids is last but one for a parent; moving it down swaps with Bedtime even though administrator cards follow in the full order.
-        val moved = HomeLayout().moved(HomeCard.Bedtime, -1, parent)
-        assertEquals(listOf(HomeCard.WatchingNow, HomeCard.Bedtime, HomeCard.Kids), moved.visible(parent))
+    @Test fun anOldSavedLayoutWithThreeHallMonitorCardsBecomesOne() {
+        val decoded = HomeLayout.decode("Kids,SmartLists,WatchingNow,Server,Bedtime,Plugins;")
+        assertEquals(listOf(HomeCard.HallMonitor, HomeCard.SmartLists, HomeCard.Server, HomeCard.Plugins), decoded.order.take(4))
+        assertEquals(HomeCard.entries.size, decoded.order.size)
+        assertTrue(decoded.hidden.isEmpty())
     }
 
+    @Test fun hidingTheOldKidsCardHidesTheMergedOne() {
+        assertEquals(setOf(HomeCard.HallMonitor), HomeLayout.decode("WatchingNow,Kids,Bedtime;Kids").hidden)
+        // Hiding only an old side card does not hide the merged card.
+        assertTrue(HomeLayout.decode("WatchingNow,Kids,Bedtime;Bedtime").hidden.isEmpty())
+    }
     @Test fun layoutSurvivesSaving() {
         val all = HomeCard.availableFor(true)
         val layout = HomeLayout().moved(HomeCard.Plugins, -1, all).toggled(HomeCard.Server)
@@ -73,8 +76,8 @@ class AdminHomeTest {
         assertEquals(HomeLayout(), HomeLayout.decode(""))
         assertEquals(HomeLayout(), HomeLayout.decode("garbage;;;nonsense"))
         // A card the saved text does not know yet (a newer app added it) is appended; an unknown name is dropped.
-        val decoded = HomeLayout.decode("Kids,Gone,WatchingNow;Gone")
-        assertEquals(listOf(HomeCard.Kids, HomeCard.WatchingNow), decoded.order.take(2))
+        val decoded = HomeLayout.decode("Server,Gone,SmartLists;Gone")
+        assertEquals(listOf(HomeCard.Server, HomeCard.SmartLists), decoded.order.take(2))
         assertEquals(HomeCard.entries.size, decoded.order.size)
         assertTrue(decoded.hidden.isEmpty())
     }
