@@ -193,3 +193,10 @@ Append-only, newest at the bottom. Never rewrite an entry; to reverse one, add a
 - **Rationale**: nothing floats over a control; Undo stays where the action was.
 - **Impact**: `WatchEvent` is now errors only; `HallMonitorViewModel` has `notes`, `undo(key)`, `CardNote`, `EVERYONE`. The Smart Lists "Deleted <list>" message still uses a Material snackbar because it needs an Undo button (now 4 s, and the New list button moves above it).
 - **Also**: music and audio books show a square cover (Right now panel and Hall Monitor card) instead of the tall poster.
+
+### 2026-12-22, Tracearr tab fixes: scrollable chips, Emby avatars, Emby first, server filter chips
+- **Context**: Owner found that the History user chips could not be scrolled (a drag switched tabs), that People avatars were blank letters, that Jellyfin was listed before Emby, and asked whether the server badges filter.
+- **Options considered**: Leave the badges as status only; make them filters.
+- **Decision**: User chips scroll horizontally. Avatars come from Emby, matched to an Emby user by username. Emby sorts first. The server badges became filter chips (All, Emby, Jellyfin) when two or more server types exist; History, Violations and People filter by type.
+- **Rationale**: The owner uses both server types and wants one tap to narrow the view. Emby has the profile pictures already.
+- **Impact**: `watching/TracearrScreens.kt`, `TracearrViewModel.kt`. The filter only hides rows that are already loaded. Not checked on a device (no Tracearr server in the test setup). Released as 0.16.2.

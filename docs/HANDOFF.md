@@ -27,6 +27,7 @@ Kotlin / Jetpack Compose / Material 3 / OkHttp Android app (package `com.feerles
 | 0.15.0 | 97f7f74 | 2641835 | 234dc01464a6516faac6bcf97ddcc944b06a17dd48b3daa51dd5c5e129186847 | UX reorganisation: consistent names, Right now panel, merged Home cards, Bedtime in Hall Monitor, limit on/off alert |
 | 0.16.0 | 0168108 | 2576294 | 774561a69cdf55251fada1e30ff5551b96b0c1e3acc67243ce3bd93d8e90a5a6 | Redesign v2: flat menu, Hall Monitor first, Plugins tool, Tracearr tabs, images on a new Smart List |
 | 0.16.1 | f4dcb15 | 2573030 | d144b271d1a92a0375f3da43b897ec771b8154c7aff6071d28bf59b17aba860e | In-card Hall Monitor notes with Undo, touch-through message pill, square music cover art |
+| 0.16.2 | 8f4410c | 2573030 | cc577a69352ac0cef870a8727d381a42d720f013ecfec5611293360cb57a5c60 | Tracearr: scrollable user chips, Emby avatars, Emby first, server filter chips |
 Release routine (only on "publish it"): notes `docs/releases/vX.Y.Z.md` committed first; CI and both CodeQL jobs green on that commit; `git tag -a vX.Y.Z`; push; the Release workflow builds and signs; report size and digest. Version name comes from the tag (`-PappVersion`).
 
 ## 2. Navigation
