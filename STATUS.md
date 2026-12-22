@@ -23,26 +23,25 @@ Snapshot written 2026-11-03 (overwrite, do not append). Detailed history: `docs/
 - Released as 0.12.0: merged straight to `main` (no `gh` for a pull request), CI and both CodeQL jobs green on 16165e3, then tagged.
 
 ## In progress
-Nothing. The working tree has only this uncommitted STATUS.md edit (branch deletion note). Open question for the owner: whether the two stray root files (see Known issues) may be removed.
+Nothing. Everything is committed and pushed; 0.16.2 is released.
 
 ## Next steps
-1. Run the new destination UI on the emulator against plugin 0.1.13.0 (needs two or more destinations), then commit and release when the owner says so.
-1. Owner: update the app with Obtainium and the Label Maker plugin to 0.1.11.0; try the tab against the real inbox (dry run is on by default) and report what looks wrong.
-2. Owner: tell the Label Maker session that the app now uses its status channel (`NOTIFICATIONS.md` section 13) and that the tab is released.
-3. Re-run an emulator check of the four post-check UI fixes and the unchecked items (below).
-4. Later: manual track mapping in the review sheet (plugin `Mapping` field), a Home card for albums needing review.
+1. Owner: update with Obtainium to 0.16.2 and check the Tracearr tabs on the real server (chip scrolling, Emby avatars, Emby first, All/Emby/Jellyfin filter chips) and the 0.16.1 in-card notes and pill.
+2. Filter chips only hide loaded rows; if that feels wrong, filter server-side or load more pages.
+3. Later: manual track mapping in the Label Maker review sheet, a card for albums needing review.
 
 ## Known issues
-- Two stray tracked files in the repo root, `gqfs3jwdpc` and `xv0zkbd91n` (about 100 bytes each, only a scratchpad path). Ask the owner before removing them.
-- Old commits contain a Windows user name in a path (CLAUDE.md used to). Rewriting public history is the owner's call.
-- `SendMessageToAdminSessions`-based refresh code in the plugin manager and Smart lists screens is stale: those pushes never reach the header-authenticated socket. The timers do the work.
-- The README and HANDOFF still point at `C:\dev\watching-eye` as the Hall Monitor reference. That folder is deprecated: the live plugin source is `C:\dev\hall-monitor-emby`.
+- Two stray tracked files in the repo root, `gqfs3jwdpc` and `xv0zkbd91n`. Ask the owner before removing them.
+- Old commits contain a Windows user name in a path. Rewriting public history is the owner's call.
+- Stale `SendMessageToAdminSessions`-based refresh code in the plugin manager and Smart lists screens; timers do the work.
+- CodeQL can fail on a transient Gradle plugin download; the token cannot re-run workflows.
+- README and HANDOFF still point at `C:\dev\watching-eye`; the live Hall Monitor source is `C:\dev\hall-monitor-emby`.
 
 ## Not verified
-- The four Label Maker UI fixes (snackbar inside the sheet, "not matched yet" wording, stale search results cleared, release id on editions) on any device: built and unit tested only.
-- Label Maker: the "not installed" and "too old" cards, the 20 s polling fallback, whether the push topic is released when leaving the tab, Replace and File only the new files, Skip, a notification tap opening the tab.
-- The release APK's SHA-256 is GitHub's recorded digest; the file was not downloaded and re-hashed.
-- Anything on a real phone: lock screen alerts, quiet hours, the backup poll job, weekly or monthly limit alerts, dark theme of newer screens, swipe-review feel, Apply with dry run off, the reason texts, the whole Label Maker tab. Also Tracearr alerts against a real Tracearr and the "Smart lists timer stopped" alert.
+- Tracearr changes of 0.16.2 on any device (no Tracearr server in the test setup).
+- 0.16.1: the bottom pill was never seen on screen; Bedtime and End-all card notes, other screens' messages and square cover with music playing were not checked.
+- Release APK hashes are GitHub's recorded digests; files were not re-downloaded.
+- Anything on a real phone: lock screen alerts, quiet hours, backup poll job, weekly or monthly limit alerts, Label Maker flows with dry run off.
 
 ## Manual steps for the owner
 - Release signing key lives on the owner's other machine (see `C:\dev\embidextrous-keys\CLAUDE.md`). GitHub secrets `SIGNING_*` are the owner's.
