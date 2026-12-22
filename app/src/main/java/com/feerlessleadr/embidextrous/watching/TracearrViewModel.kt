@@ -276,4 +276,19 @@ class TracearrViewModel(private val container: AppContainer) : ViewModel() {
         posters[path] = bitmap
         return bitmap
     }
+
+    private var embyUsers: List<com.feerlessleadr.embidextrous.data.EmbyUser>? = null
+
+    /** A person's Emby profile picture: Tracearr has none to offer, so the Emby user with the same name is looked up. Null when there is no match or no picture. */
+    suspend fun avatar(user: TrUser): Bitmap? {
+        val api = container.api() ?: return null
+        val all = embyUsers ?: try {
+            api.users().also { embyUsers = it }
+        } catch (e: Exception) {
+            return null
+        }
+        val names = (listOf(user.username) + user.accounts.filter { it.serverType.equals("emby", true) }.map { it.username }).filter { it.isNotBlank() }
+        val match = names.firstNotNullOfOrNull { n -> all.firstOrNull { it.name.equals(n, ignoreCase = true) } } ?: return null
+        return container.avatars.load(api, match.id)
+    }
 }

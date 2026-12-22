@@ -3,6 +3,7 @@ package com.feerlessleadr.embidextrous.watching
 import android.text.format.DateUtils
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -233,14 +234,19 @@ private fun TracearrReady(vm: TracearrViewModel, container: AppContainer, gate: 
     val ok = okColor()
     val warn = warnColor()
     val now = System.currentTimeMillis()
+    // Which kind of server to show (Emby or Jellyfin), or null for both. Plays and violations name their server, people list their accounts.
+    var serverType by rememberSaveable { mutableStateOf<String?>(null) }
+    val typeByName = gate.servers.associate { it.name to it.type.lowercase() }
+    val keep: (String) -> Boolean = { name -> serverType == null || typeByName[name] == serverType }
+    val types = gate.servers.map { it.type.lowercase() }.distinct().sortedBy { if (it == "emby") 0 else 1 }
     GroupTabs(
         tabs = TrSection.entries.map { s ->
             SubTab(s.name, s.label) {
                 PullToRefreshBox(isRefreshing = false, onRefresh = vm::load, modifier = Modifier.fillMaxSize()) {
                     when (s) {
-                        TrSection.History -> HistorySection(vm, state, now)
-                        TrSection.Violations -> ViolationsSection(vm, state, now)
-                        TrSection.People -> PeopleSection(state)
+                        TrSection.History -> HistorySection(vm, state, now, keep)
+                        TrSection.Violations -> ViolationsSection(vm, state, now, keep)
+                        TrSection.People -> PeopleSection(vm, state, serverType)
                     }
                 }
             }
@@ -248,9 +254,18 @@ private fun TracearrReady(vm: TracearrViewModel, container: AppContainer, gate: 
         selectedKey = section.name,
         onSelect = { key -> TrSection.entries.firstOrNull { it.name == key }?.let { section = it } },
         header = {
-            Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(Modifier.fillMaxWidth().horizontalScroll(androidx.compose.foundation.rememberScrollState()).padding(horizontal = 16.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text("Tracearr ${gate.tracearrVersion}", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
-                gate.servers.forEach { s -> Pill(s.name + if (s.status == "up") "" else " \u00B7 ${s.status}", if (s.status == "up") ok else warn) }
+                if (types.size >= 2) {
+                    // Emby and Jellyfin both connected: the badges are filters for all three tabs. A server that is not up says so.
+                    FilterChip(selected = serverType == null, onClick = { serverType = null }, label = { Text("All") })
+                    types.forEach { t ->
+                        val down = gate.servers.any { it.type.equals(t, true) && it.status != "up" }
+                        FilterChip(selected = serverType == t, onClick = { serverType = t }, label = { Text(t.replaceFirstChar { c -> c.uppercase() } + if (down) " \u00B7 down" else "") })
+                    }
+                } else {
+                    gate.servers.forEach { s -> Pill(s.name + if (s.status == "up") "" else " \u00B7 ${s.status}", if (s.status == "up") ok else warn) }
+                }
             }
         },
     )
@@ -282,14 +297,15 @@ private fun Empty(icon: androidx.compose.ui.graphics.vector.ImageVector, title: 
 // ---- History --------------------------------------------------------------------------------------------
 
 @Composable
-private fun HistorySection(vm: TracearrViewModel, state: TracearrState, now: Long) {
+private fun HistorySection(vm: TracearrViewModel, state: TracearrState, now: Long, keep: (String) -> Boolean) {
     val h = state.history
     LazyColumn(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(10.dp), contentPadding = PaddingValues(12.dp)) {
         if (state.users.size > 1) {
             item {
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                // Scrolls sideways on its own, so a drag here moves the chips and only a drag elsewhere changes the tab.
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth().horizontalScroll(androidx.compose.foundation.rememberScrollState())) {
                     FilterChip(selected = state.person == null, onClick = { vm.choosePerson(null) }, label = { Text("Everyone") })
-                    state.users.take(6).forEach { u -> FilterChip(selected = state.person == u.id, onClick = { vm.choosePerson(u.id) }, label = { Text(u.username, maxLines = 1) }) }
+                    state.users.forEach { u -> FilterChip(selected = state.person == u.id, onClick = { vm.choosePerson(u.id) }, label = { Text(u.username, maxLines = 1) }) }
                 }
             }
         }
@@ -298,7 +314,7 @@ private fun HistorySection(vm: TracearrViewModel, state: TracearrState, now: Lon
             h.error != null && h.items.isEmpty() -> item { Text(h.error, color = warnColor(), modifier = Modifier.padding(8.dp)) }
             h.items.isEmpty() -> item { Text("Nothing watched yet.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(8.dp)) }
             else -> {
-                items(h.items, key = { it.id }) { PlayRow(vm, it, now) }
+                items(h.items.filter { keep(it.serverName) }, key = { it.id }) { PlayRow(vm, it, now) }
                 if (h.nextCursor != null) item {
                     TextButton(onClick = vm::loadMoreHistory, enabled = !h.loadingMore, modifier = Modifier.fillMaxWidth()) { Text(if (h.loadingMore) "Loading…" else "Load older plays") }
                 }
@@ -332,14 +348,14 @@ private fun PlayRow(vm: TracearrViewModel, p: TrPlay, now: Long) {
 // ---- Violations -----------------------------------------------------------------------------------------
 
 @Composable
-private fun ViolationsSection(vm: TracearrViewModel, state: TracearrState, now: Long) {
+private fun ViolationsSection(vm: TracearrViewModel, state: TracearrState, now: Long, keep: (String) -> Boolean) {
     val v = state.violations
     when {
         !v.loaded && v.error == null -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
         v.error != null && v.items.isEmpty() -> Empty(Icons.Default.Warning, "Could not load violations", v.error)
         v.items.isEmpty() -> Empty(Icons.Default.Report, "No violations", "When one of Tracearr's rules fires (too many streams, an unusual place) it is listed here.")
         else -> LazyColumn(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(10.dp), contentPadding = PaddingValues(12.dp)) {
-            items(v.items, key = { it.id }) { ViolationCard(it, now) }
+            items(v.items.filter { keep(it.serverName) }, key = { it.id }) { ViolationCard(it, now) }
             if (v.nextCursor != null) item { TextButton(onClick = vm::loadMoreViolations, enabled = !v.loadingMore, modifier = Modifier.fillMaxWidth()) { Text(if (v.loadingMore) "Loading…" else "Load older violations") } }
         }
     }
@@ -373,33 +389,32 @@ private fun ViolationCard(v: TrViolation, now: Long) {
 // ---- People ---------------------------------------------------------------------------------------------
 
 @Composable
-private fun PeopleSection(state: TracearrState) {
+private fun PeopleSection(vm: TracearrViewModel, state: TracearrState, serverType: String?) {
     when {
         !state.usersLoaded -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
         state.users.isEmpty() -> Empty(Icons.Default.Groups, "No people yet", "Tracearr lists the people who have watched.")
         else -> LazyColumn(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(10.dp), contentPadding = PaddingValues(12.dp)) {
-            items(state.users, key = { it.id }) { u -> PersonCard(u, state.stats[u.id]) }
+            items(state.users.filter { u -> serverType == null || u.accounts.any { !it.removed && it.serverType.equals(serverType, true) } }, key = { it.id }) { u -> PersonCard(vm, u, state.stats[u.id]) }
         }
     }
 }
 
 @Composable
-private fun PersonCard(user: TrUser, stats: com.feerlessleadr.embidextrous.data.TrUserStats?) {
+private fun PersonCard(vm: TracearrViewModel, user: TrUser, stats: com.feerlessleadr.embidextrous.data.TrUserStats?) {
     HairlineCard(Modifier.fillMaxWidth()) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                Box(Modifier.size(44.dp).clip(RoundedCornerShape(22.dp)).background(MaterialTheme.colorScheme.primary.copy(alpha = 0.16f)), contentAlignment = Alignment.Center) {
-                    Text(user.username.take(1).uppercase(), color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleMedium)
-                }
+                Avatar(user.id, user.username) { _ -> vm.avatar(user) }
                 Column(Modifier.weight(1f)) {
                     Text(user.username, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                    Text(user.accounts.filter { !it.removed }.joinToString(", ") { it.serverType.replaceFirstChar { c -> c.uppercase() } }, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(user.accounts.filter { !it.removed }.sortedBy { if (it.serverType.equals("emby", true)) 0 else 1 }.joinToString(", ") { it.serverType.replaceFirstChar { c -> c.uppercase() } }, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
             if (stats == null) {
                 Text("Loading numbers…", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             } else {
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                // Scrolls sideways on its own, so a drag here moves the chips and only a drag elsewhere changes the tab.
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth().horizontalScroll(androidx.compose.foundation.rememberScrollState())) {
                     Window("7 days", stats.last7, Modifier.weight(1f))
                     Window("30 days", stats.last30, Modifier.weight(1f))
                     Window("All time", stats.allTime, Modifier.weight(1f))
