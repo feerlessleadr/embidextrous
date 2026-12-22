@@ -7,19 +7,26 @@ import com.feerlessleadr.embidextrous.data.ApiException
 import com.feerlessleadr.embidextrous.data.MAX_MINUTES
 import com.feerlessleadr.embidextrous.data.TakeAway
 import com.feerlessleadr.embidextrous.data.UserStatus
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.launch
 
-/** A message for the screen, shown once; with an Undo button when [undo] is set. */
+/** A failure to tell the person about, shown once as a small message. Successes are shown inside the card (see [CardNote]). */
 data class WatchEvent(
     val message: String,
     val isError: Boolean = false,
-    val undoLabel: String? = null,
-    val undo: (suspend () -> Unit)? = null,
 )
+
+/** What an action just did, shown inside the card it was done on; [undo] puts it back. */
+class CardNote(val id: Long, val text: String, val undo: (suspend () -> Unit)?)
+
+/** The key of the note for the Everyone row (Bedtime and End all time-outs). */
+const val EVERYONE = "everyone"
 
 class HallMonitorViewModel(private val container: AppContainer) : ViewModel() {
     private val repository = container.hallMonitor
@@ -46,12 +53,43 @@ class HallMonitorViewModel(private val container: AppContainer) : ViewModel() {
     suspend fun avatar(userId: String): android.graphics.Bitmap? = container.api()?.let { container.avatars.load(it, userId) }
 
     // ---- actions: each one tells the person how it went ------------------------------------------------------
+    // What an action did is shown inside the card it was done on (see [CardNote]), with an Undo where one makes sense, so nothing floats
+    // over the buttons. Only failures go to the screen's message line.
 
-    // No success message or Undo for add and take-away: the card's countdown shows the change, and a toast at the bottom of the
-    // screen covered the +/- buttons. Failures still show a message.
+    private val _notes = MutableStateFlow<Map<String, CardNote>>(emptyMap())
+
+    /** The short message each card (or [EVERYONE]) is showing right now. */
+    val notes: StateFlow<Map<String, CardNote>> = _notes.asStateFlow()
+
+    private var noteCounter = 0L
+
+    private fun note(key: String, text: String, undo: (suspend () -> Unit)? = null) {
+        val mine = CardNote(++noteCounter, text, undo)
+        _notes.value = _notes.value + (key to mine)
+        viewModelScope.launch {
+            delay(if (undo != null) 6_000 else 3_500)
+            if (_notes.value[key]?.id == mine.id) _notes.value = _notes.value - key
+        }
+    }
+
+    /** Runs the Undo of the note on [key] and removes the note. */
+    fun undo(key: String) {
+        val n = _notes.value[key] ?: return
+        _notes.value = _notes.value - key
+        val action = n.undo ?: return
+        viewModelScope.launch {
+            try {
+                action()
+            } catch (e: ApiException) {
+                _events.emit(WatchEvent(e.message.orEmpty(), isError = true))
+            }
+        }
+    }
+
     fun extend(user: UserStatus, minutes: Int) = run("Add time") {
         if (!validMinutes(minutes)) return@run
         repository.act { extend(user.userId, minutes) }
+        note(user.userId, "Added $minutes min") { repository.act { reduce(user.userId, minutes) } }
     }
 
     /**
@@ -70,54 +108,30 @@ class HallMonitorViewModel(private val container: AppContainer) : ViewModel() {
         }
         if (!validMinutes(minutes)) return@run
         repository.act { reduce(user.userId, minutes) }
+        note(user.userId, "Took $minutes min") { repository.act { extend(user.userId, minutes) } }
     }
 
     /** Turns the user's amount limits off until the next daily reset. */
     fun suspendLimits(user: UserStatus) = run("Turn off limit") {
         repository.act { suspendLimits(user.userId) }
-        _events.emit(
-            WatchEvent("${user.username}: limit is off for the rest of the day", undoLabel = "UNDO") {
-                try {
-                    repository.act { resumeLimits(user.userId) }
-                } catch (e: ApiException) {
-                    _events.emit(WatchEvent(e.message.orEmpty(), isError = true))
-                }
-            },
-        )
+        note(user.userId, "Limit off for today") { repository.act { resumeLimits(user.userId) } }
     }
 
     /** Turns the limits back on (blocks the user at once if one is already used up). */
     fun resumeLimits(user: UserStatus) = run("Turn limit back on") {
         repository.act { resumeLimits(user.userId) }
-        _events.emit(
-            WatchEvent("${user.username}: limit is back on", undoLabel = "UNDO") {
-                try {
-                    repository.act { suspendLimits(user.userId) }
-                } catch (e: ApiException) {
-                    _events.emit(WatchEvent(e.message.orEmpty(), isError = true))
-                }
-            },
-        )
+        note(user.userId, "Limit back on") { repository.act { suspendLimits(user.userId) } }
     }
 
     fun timeOut(user: UserStatus, minutes: Int) = run("Time-out") {
         if (!validMinutes(minutes)) return@run
         repository.act { timeOut(user.userId, minutes) }
-        _events.emit(
-            WatchEvent("${user.username}: timed out for $minutes min", undoLabel = "UNDO") {
-                try {
-                    repository.act { clearTimeOut(user.userId) }
-                    _events.emit(WatchEvent("Time-out ended for ${user.username}"))
-                } catch (e: ApiException) {
-                    _events.emit(WatchEvent(e.message.orEmpty(), isError = true))
-                }
-            },
-        )
+        note(user.userId, "Timed out for $minutes min") { repository.act { clearTimeOut(user.userId) } }
     }
 
     fun clearTimeOut(user: UserStatus) = run("End time-out") {
         repository.act { clearTimeOut(user.userId) }
-        _events.emit(WatchEvent("Time-out ended for ${user.username}"))
+        note(user.userId, "Time-out ended")
     }
 
     /** Ends a time-out and adds time in one step. */
@@ -127,7 +141,7 @@ class HallMonitorViewModel(private val container: AppContainer) : ViewModel() {
             clearTimeOut(user.userId)
             extend(user.userId, minutes)
         }
-        _events.emit(WatchEvent("Time-out ended, added $minutes min for ${user.username}"))
+        note(user.userId, "Time-out ended, added $minutes min")
     }
 
     /** Bedtime: times out each of [users] for [minutes], with one Undo that ends all of those time-outs. */
@@ -149,35 +163,27 @@ class HallMonitorViewModel(private val container: AppContainer) : ViewModel() {
             _events.emit(WatchEvent(firstProblem.ifEmpty { "Bedtime failed." }, isError = true))
             return@run
         }
-        val message = "Bedtime for ${done.joinToString(", ") { it.username }}" +
-            if (failed.isNotEmpty()) ". Not started for ${failed.joinToString(", ")}: $firstProblem" else ""
-        _events.emit(
-            WatchEvent(message, isError = failed.isNotEmpty(), undoLabel = "UNDO") {
-                try {
-                    for (user in done) repository.act { clearTimeOut(user.userId) }
-                    _events.emit(WatchEvent("Bedtime ended for ${done.joinToString(", ") { it.username }}"))
-                } catch (e: ApiException) {
-                    _events.emit(WatchEvent(e.message.orEmpty(), isError = true))
-                }
-            },
-        )
+        if (failed.isNotEmpty()) _events.emit(WatchEvent("Bedtime not started for ${failed.joinToString(", ")}: $firstProblem", isError = true))
+        note(EVERYONE, "Bedtime for ${done.joinToString(", ") { it.username }}") {
+            for (user in done) repository.act { clearTimeOut(user.userId) }
+        }
     }
 
     /** Ends every running time-out in [users] (the morning counterpart of Bedtime). */
     fun endAllTimeOuts(users: List<UserStatus>) = run("End time-outs") {
         if (users.isEmpty()) return@run
         for (user in users) repository.act { clearTimeOut(user.userId) }
-        _events.emit(WatchEvent("Time-outs ended for ${users.joinToString(", ") { it.username }}"))
+        note(EVERYONE, "Time-outs ended")
     }
 
     fun resetTime(user: UserStatus) = run("Reset") {
         repository.act { resetTime(user.userId) }
-        _events.emit(WatchEvent("Time reset for ${user.username}"))
+        note(user.userId, "Time reset")
     }
 
     fun stopStream(user: UserStatus) = run("Stop stream") {
         repository.act { stopStream(user.userId) }
-        _events.emit(WatchEvent("Stream stopped for ${user.username}"))
+        note(user.userId, "Stream stopped")
     }
 
     private suspend fun validMinutes(minutes: Int): Boolean {

@@ -93,13 +93,13 @@ fun PluginManagerTab(vm: PluginManagerViewModel, adminVm: AdminHomeViewModel) {
     LaunchedEffect(vm) { owner.lifecycle.repeatOnLifecycle(androidx.lifecycle.Lifecycle.State.STARTED) { vm.keepFresh() } }
     LaunchedEffect(adminVm) { owner.lifecycle.repeatOnLifecycle(androidx.lifecycle.Lifecycle.State.STARTED) { adminVm.keepFresh() } }
     val state by vm.state.collectAsStateWithLifecycle()
-    val snackbar = remember { SnackbarHostState() }
-    LaunchedEffect(vm) { vm.messages.collect { snackbar.showSnackbar(it) } }
+    val toast = com.feerlessleadr.embidextrous.ui.rememberToastState()
+    LaunchedEffect(vm) { vm.messages.collect { toast.show(it) } }
     var page by rememberSaveable { mutableStateOf(ManagerPage.Main) }
     val gate = state.gate
     val manage = (gate as? GhrpiGate.Ready)?.info?.allowManage == true
 
-    Scaffold(snackbarHost = { SnackbarHost(snackbar) }, containerColor = Color.Transparent) { padding ->
+    Scaffold(snackbarHost = { com.feerlessleadr.embidextrous.ui.ToastHost(toast) }, containerColor = Color.Transparent) { padding ->
         Box(Modifier.padding(padding).fillMaxSize()) {
             when {
                 state.detail != null -> PluginDetailScreen(state.detail!!, vm, manage, state.status?.canSelfRestart == true)

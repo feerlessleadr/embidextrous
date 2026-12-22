@@ -113,12 +113,12 @@ internal fun lmAgo(utc: String, nowMillis: Long): String {
 @Composable
 fun LabelMakerTab(vm: LabelMakerViewModel) {
     val state by vm.state.collectAsStateWithLifecycle()
-    val snackbar = remember { SnackbarHostState() }
-    LaunchedEffect(vm) { vm.messages.collect { snackbar.showSnackbar(it) } }
+    val toast = com.feerlessleadr.embidextrous.ui.rememberToastState()
+    LaunchedEffect(vm) { vm.messages.collect { toast.show(it) } }
     LaunchedEffect(vm) { vm.load() }
     val gate = state.gate
 
-    Scaffold(snackbarHost = { SnackbarHost(snackbar) }, containerColor = Color.Transparent) { padding ->
+    Scaffold(snackbarHost = { com.feerlessleadr.embidextrous.ui.ToastHost(toast) }, containerColor = Color.Transparent) { padding ->
         Box(Modifier.padding(padding).fillMaxSize()) {
             if (gate !is LmGate.Ready) {
                 PullToRefreshBox(isRefreshing = false, onRefresh = vm::load, modifier = Modifier.fillMaxSize()) {
@@ -400,8 +400,8 @@ private fun AlbumSheet(vm: LabelMakerViewModel, d: LmDetailState, tab: LabelMake
     val canChoose = album.state != "Done" && !album.discarded && !LabelMaker.isBusy(album.state)
 
     // The tab's own snackbar sits behind the sheet, so the sheet shows the messages itself.
-    val sheetSnackbar = remember { SnackbarHostState() }
-    LaunchedEffect(vm) { vm.messages.collect { sheetSnackbar.showSnackbar(it) } }
+    val sheetToast = com.feerlessleadr.embidextrous.ui.rememberToastState()
+    LaunchedEffect(vm) { vm.messages.collect { sheetToast.show(it) } }
 
     ModalBottomSheet(onDismissRequest = vm::closeAlbum, sheetState = sheetState) {
       Box(Modifier.fillMaxWidth()) {
@@ -475,7 +475,7 @@ private fun AlbumSheet(vm: LabelMakerViewModel, d: LmDetailState, tab: LabelMake
             }
             item { Box(Modifier.padding(bottom = 16.dp)) }
         }
-        SnackbarHost(sheetSnackbar, Modifier.align(Alignment.BottomCenter).navigationBarsPadding())
+        com.feerlessleadr.embidextrous.ui.ToastHost(sheetToast, Modifier.align(Alignment.BottomCenter))
       }
     }
 

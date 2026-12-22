@@ -136,7 +136,7 @@ private fun PlayingNowCard(session: LiveSession, vm: RightNowViewModel, onClick:
     ) {
         Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                if (p.posterId.isNotEmpty()) Poster(p.posterId, p.title, vm::poster)
+                if (p.posterId.isNotEmpty()) Poster(p.posterId, p.title, vm::poster, square = p.squareArt)
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     Text(p.title.ifEmpty { "Playing" }, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
                     p.subtitle?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis) }

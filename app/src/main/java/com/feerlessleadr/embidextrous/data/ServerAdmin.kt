@@ -24,6 +24,8 @@ data class PlayingNow(
     val codecs: String?,
     /** The picture to show: an episode shows its show's poster, anything else its own. */
     val posterId: String = itemId,
+    /** Music and audio books have square covers; everything else is a tall poster. */
+    val squareArt: Boolean = false,
 )
 
 /** Someone or something connected to the server (GET /Sessions). [userName] is empty for devices with no user, such as speakers and TVs found on the network. */
@@ -137,6 +139,7 @@ object ServerAdminParser {
         val codecs = listOfNotNull(transcoding?.stringAt("VideoCodec"), transcoding?.stringAt("AudioCodec")).joinToString(" + ").ifEmpty { null }
         return PlayingNow(
             itemId = item.stringAt("Id").orEmpty(),
+            squareArt = type == "Audio" || type == "AudioBook",
             posterId = (if (type == "Episode") item.stringAt("SeriesId") else null) ?: item.stringAt("Id").orEmpty(),
             title = item.stringAt("Name").orEmpty(),
             subtitle = subtitle,

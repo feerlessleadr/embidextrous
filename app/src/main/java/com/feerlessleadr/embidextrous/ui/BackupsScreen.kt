@@ -164,14 +164,14 @@ private fun formatSize(bytes: Long): String = when {
 fun BackupsScreen(container: AppContainer, onBack: () -> Unit) {
     val vm: BackupsViewModel = viewModel(factory = viewModelFactory { initializer { BackupsViewModel(container) } })
     val state by vm.state.collectAsStateWithLifecycle()
-    val snackbar = remember { SnackbarHostState() }
+    val toast = com.feerlessleadr.embidextrous.ui.rememberToastState()
     val context = LocalContext.current
     val scope = androidx.compose.runtime.rememberCoroutineScope()
     var restoring by remember { mutableStateOf<BackupInfo?>(null) }
     var deleting by remember { mutableStateOf<BackupInfo?>(null) }
     var saving by remember { mutableStateOf<BackupInfo?>(null) }
 
-    LaunchedEffect(Unit) { vm.messages.collect { snackbar.showSnackbar(it) } }
+    LaunchedEffect(Unit) { vm.messages.collect { toast.show(it) } }
 
     val saveAs = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/zip")) { uri: Uri? ->
         val backup = saving
@@ -202,7 +202,7 @@ fun BackupsScreen(container: AppContainer, onBack: () -> Unit) {
                 text = { Text("Back up now") },
             )
         },
-        snackbarHost = { SnackbarHost(snackbar) },
+        snackbarHost = { com.feerlessleadr.embidextrous.ui.ToastHost(toast) },
     ) { padding ->
         Box(Modifier.padding(padding).fillMaxSize()) {
             when {

@@ -101,7 +101,7 @@ fun EditorScreen(vm: EditorViewModel, onClose: () -> Unit) {
     val state by vm.state.collectAsStateWithLifecycle()
     val draft = state.draft
     val catalog = state.catalog
-    val snackbar = remember { SnackbarHostState() }
+    val toast = com.feerlessleadr.embidextrous.ui.rememberToastState()
     var confirmDiscard by remember { mutableStateOf(false) }
     val dirty = state.dirty
     // Leaving with unsaved changes asks first; leaving a form nobody touched does not.
@@ -110,11 +110,11 @@ fun EditorScreen(vm: EditorViewModel, onClose: () -> Unit) {
 
     // The form is long: show a problem where it is seen wherever the person has scrolled to.
     LaunchedEffect(state.saveError) {
-        state.saveError?.let { snackbar.showSnackbar(it) }
+        state.saveError?.let { toast.show(it, isError = true) }
     }
 
     Scaffold(
-        snackbarHost = { SnackbarHost(snackbar) },
+        snackbarHost = { com.feerlessleadr.embidextrous.ui.ToastHost(toast) },
         topBar = {
             TopAppBar(
                 title = { Text(if (draft == null || draft.isNew) "New list" else "Edit list") },

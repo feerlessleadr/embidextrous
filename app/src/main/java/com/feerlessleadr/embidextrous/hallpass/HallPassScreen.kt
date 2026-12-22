@@ -90,12 +90,12 @@ private fun decisionColor(decision: String): Color = when (decision) {
 @Composable
 fun HallPassTab(vm: HallPassViewModel) {
     val state by vm.state.collectAsStateWithLifecycle()
-    val snackbar = remember { SnackbarHostState() }
-    LaunchedEffect(vm) { vm.messages.collect { snackbar.showSnackbar(it) } }
+    val toast = com.feerlessleadr.embidextrous.ui.rememberToastState()
+    LaunchedEffect(vm) { vm.messages.collect { toast.show(it) } }
     LaunchedEffect(vm) { vm.load() }
     val gate = state.gate
 
-    Scaffold(snackbarHost = { SnackbarHost(snackbar) }, containerColor = Color.Transparent) { padding ->
+    Scaffold(snackbarHost = { com.feerlessleadr.embidextrous.ui.ToastHost(toast) }, containerColor = Color.Transparent) { padding ->
         Box(Modifier.padding(padding).fillMaxSize()) {
             if (gate !is HpGate.Ready) {
                 PullToRefreshBox(isRefreshing = false, onRefresh = vm::load, modifier = Modifier.fillMaxSize()) {

@@ -3,6 +3,9 @@ package com.feerlessleadr.embidextrous.watching
 import android.graphics.Bitmap
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.heightIn
+import com.feerlessleadr.embidextrous.home.okColor
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -34,10 +37,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.SnackbarDuration
-import androidx.compose.material3.SnackbarHost
-import androidx.compose.material3.SnackbarHostState
-import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -61,6 +60,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.zIndex
 import androidx.lifecycle.compose.LifecycleStartEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.feerlessleadr.embidextrous.data.MAX_MINUTES
@@ -105,8 +105,8 @@ fun HallMonitorScreen(vm: HallMonitorViewModel) {
 @Composable
 private fun HallMonitorContent(vm: HallMonitorViewModel) {
     val state by vm.state.collectAsStateWithLifecycle()
-    val snackbar = remember { SnackbarHostState() }
-    val scope = rememberCoroutineScope()
+    val toast = com.feerlessleadr.embidextrous.ui.rememberToastState()
+    val notes by vm.notes.collectAsStateWithLifecycle()
     var dialog by remember { mutableStateOf<WatchDialog?>(null) }
 
     // Live data only flows while the screen is visible.
@@ -114,17 +114,8 @@ private fun HallMonitorContent(vm: HallMonitorViewModel) {
         vm.acquire()
         onStopOrDispose { vm.release() }
     }
-
     LaunchedEffect(vm) {
-        vm.events.collect { event ->
-            val result = snackbar.showSnackbar(
-                message = event.message,
-                actionLabel = event.undoLabel,
-                withDismissAction = event.isError,
-                duration = if (event.undo != null) SnackbarDuration.Long else if (event.isError) SnackbarDuration.Long else SnackbarDuration.Short,
-            )
-            if (result == SnackbarResult.ActionPerformed) event.undo?.let { undo -> scope.launch { undo() } }
-        }
+        vm.events.collect { event -> toast.show(event.message, event.isError) }
     }
 
     // One clock for every card: the countdowns and positions move between updates without asking the server.
@@ -144,9 +135,9 @@ private fun HallMonitorContent(vm: HallMonitorViewModel) {
                 }
             })
         },
-        snackbarHost = { SnackbarHost(snackbar) },
     ) { padding ->
         Box(Modifier.padding(padding).fillMaxSize()) {
+            com.feerlessleadr.embidextrous.ui.ToastHost(toast, Modifier.align(Alignment.BottomCenter).zIndex(1f))
             if (state.link == Link.NEEDS_KEY) {
                 KeyPrompt(onSave = vm::savePluginKey)
             } else {
@@ -160,12 +151,17 @@ private fun HallMonitorContent(vm: HallMonitorViewModel) {
                                 val instant = java.time.Instant.ofEpochMilli(now)
                                 val bedtimeUsers = HomeModel.bedtimeCandidates(state.cards)
                                 val timedOutCards = HomeModel.timedOut(state.cards, instant)
-                                if (bedtimeUsers.isNotEmpty() || timedOutCards.isNotEmpty()) {
+                                if (bedtimeUsers.isNotEmpty() || timedOutCards.isNotEmpty() || notes[EVERYONE] != null) {
                                     item(key = "everyone") {
                                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                                             Text("Everyone", Modifier.weight(1f), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                                            if (bedtimeUsers.isNotEmpty()) androidx.compose.material3.OutlinedButton(onClick = { dialog = WatchDialog.Bedtime }) { Text("Bedtime\u2026") }
-                                            if (timedOutCards.isNotEmpty()) androidx.compose.material3.OutlinedButton(onClick = { dialog = WatchDialog.EndTimeOuts }) { Text("End all time-outs") }
+                                            val everyoneNote = notes[EVERYONE]
+                                            if (everyoneNote != null) {
+                                                NoteLine(everyoneNote, onUndo = { vm.undo(EVERYONE) })
+                                            } else {
+                                                if (bedtimeUsers.isNotEmpty()) androidx.compose.material3.OutlinedButton(onClick = { dialog = WatchDialog.Bedtime }) { Text("Bedtime\u2026") }
+                                                if (timedOutCards.isNotEmpty()) androidx.compose.material3.OutlinedButton(onClick = { dialog = WatchDialog.EndTimeOuts }) { Text("End all time-outs") }
+                                            }
                                         }
                                     }
                                 }
@@ -183,6 +179,8 @@ private fun HallMonitorContent(vm: HallMonitorViewModel) {
                                         onReset = { dialog = WatchDialog.Reset(card.status) },
                                         onStop = { dialog = WatchDialog.Stop(card.status, card.status.nowPlaying?.itemName.orEmpty()) },
                                         onSuspend = { vm.suspendLimits(card.status) },
+                                        note = notes[card.status.userId],
+                                        onUndo = { vm.undo(card.status.userId) },
                                         onResumeLimits = { if (card.remainingNow(now) <= 0.0) dialog = WatchDialog.ResumeLimits(card.status) else vm.resumeLimits(card.status) },
                                     )
                                 }
@@ -324,6 +322,8 @@ private fun UserCardView(
     onStop: () -> Unit,
     onSuspend: () -> Unit,
     onResumeLimits: () -> Unit,
+    note: CardNote?,
+    onUndo: () -> Unit,
 ) {
     val status = card.status
     val now = Instant.ofEpochMilli(nowMs)
@@ -432,7 +432,7 @@ private fun UserCardView(
             status.nowPlaying?.let { np ->
                 val position = card.positionTicksNow(nowMs).let { if (np.runTimeTicks > 0) minOf(it, np.runTimeTicks) else it }
                 Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Poster(np.itemId, np.itemName, loadPoster)
+                    Poster(np.itemId, np.itemName, loadPoster, square = np.itemType == "Audio" || np.itemType == "AudioBook")
                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                         Text(np.itemName.ifEmpty { "Playing" }, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Bold)
                         Text(
@@ -445,8 +445,9 @@ private fun UserCardView(
                 }
             }
 
+            if (note != null && !status.enabled) NoteRow(note, onUndo)
             if (status.enabled) {
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
+                if (note != null) NoteRow(note, onUndo) else Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
                     FilledTonalButton(onClick = onAdd, modifier = Modifier.weight(1f)) { Text("+$STEP_MINUTES min") }
                     // Takes time away: 30 minutes, or everything that is left when less than 30 minutes remain. Needs a limit to take time from.
                     OutlinedButton(onClick = onTakeAway, enabled = remaining > 0.0, modifier = Modifier.weight(1f)) { Text("-$STEP_MINUTES min") }
@@ -491,7 +492,7 @@ internal fun Avatar(userId: String, name: String, load: suspend (String) -> Bitm
 
 /** The poster of what is being watched; nothing is drawn (and no space taken) when the item has no picture. */
 @Composable
-internal fun Poster(itemId: String, name: String, load: suspend (String) -> Bitmap?) {
+internal fun Poster(itemId: String, name: String, load: suspend (String) -> Bitmap?, square: Boolean = false) {
     if (itemId.isEmpty()) return
     val picture by produceState<Bitmap?>(null, itemId) { value = load(itemId) }
     val bitmap = picture ?: return
@@ -499,7 +500,7 @@ internal fun Poster(itemId: String, name: String, load: suspend (String) -> Bitm
         bitmap = bitmap.asImageBitmap(),
         contentDescription = "Poster of $name",
         contentScale = ContentScale.Crop,
-        modifier = Modifier.size(width = 56.dp, height = 84.dp).clip(RoundedCornerShape(8.dp)),
+        modifier = Modifier.size(width = 56.dp, height = if (square) 56.dp else 84.dp).clip(RoundedCornerShape(8.dp)),
     )
 }
 
@@ -543,3 +544,23 @@ internal fun ConfirmDialog(title: String, message: String, confirm: String, onDi
 
 /** Minutes from typed text: 1..43200, or null when it is not a usable number. */
 internal fun parseMinutes(text: String): Int? = text.trim().toIntOrNull()?.takeIf { it in 1..MAX_MINUTES }
+
+/** What the last action did, in the place of the +/- buttons: a green message and, where the action can be undone, an Undo button. Nothing floats over the card. */
+@Composable
+private fun NoteRow(note: CardNote, onUndo: () -> Unit) {
+    Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+        Surface(shape = RoundedCornerShape(50), color = okColor().copy(alpha = 0.16f), modifier = Modifier.weight(1f).heightIn(min = 40.dp)) {
+            Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)) {
+                Text("\u2713 ${note.text}", color = okColor(), fontWeight = FontWeight.Medium, maxLines = 2)
+            }
+        }
+        if (note.undo != null) OutlinedButton(onClick = onUndo, modifier = Modifier.weight(1f)) { Text("Undo") }
+    }
+}
+
+/** The same note in the Everyone row. */
+@Composable
+private fun RowScope.NoteLine(note: CardNote, onUndo: () -> Unit) {
+    Text("\u2713 ${note.text}", color = okColor(), fontWeight = FontWeight.Medium, modifier = Modifier.weight(1f))
+    if (note.undo != null) androidx.compose.material3.TextButton(onClick = onUndo) { Text("Undo") }
+}

@@ -114,16 +114,17 @@ fun ListsScreen(
     val density by container.settings.density.collectAsStateWithLifecycle()
     val colors by container.settings.listColors.collectAsStateWithLifecycle()
     val snackbar = remember { SnackbarHostState() }
+    val toast = com.feerlessleadr.embidextrous.ui.rememberToastState()
     val context = LocalContext.current
     var searching by rememberSaveable { mutableStateOf(false) }
 
     LaunchedEffect(Unit) {
-        vm.messages.collect { snackbar.showSnackbar(it) }
+        vm.messages.collect { toast.show(it) }
     }
     // A deleted list can be brought back for a few seconds. A newer delete replaces the snackbar of the older one.
     LaunchedEffect(Unit) {
         vm.deleted.collectLatest { doc ->
-            val result = snackbar.showSnackbar("Deleted ${doc.name}", actionLabel = "Undo", duration = SnackbarDuration.Long)
+            val result = snackbar.showSnackbar("Deleted ${doc.name}", actionLabel = "Undo", duration = SnackbarDuration.Short)
             if (result == SnackbarResult.ActionPerformed) vm.undoDelete(doc.id)
         }
     }
@@ -153,7 +154,7 @@ fun ListsScreen(
                 text = { Text("New list") },
             )
         },
-        snackbarHost = { SnackbarHost(snackbar) },
+        snackbarHost = { Column { SnackbarHost(snackbar); com.feerlessleadr.embidextrous.ui.ToastHost(toast) } },
     ) { padding ->
         Column(Modifier.padding(padding).fillMaxSize()) {
             AnimatedVisibility(searching, enter = fadeIn() + expandVertically(), exit = fadeOut() + shrinkVertically()) {
